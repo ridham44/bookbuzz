@@ -1,0 +1,40 @@
+const mongoose = require('mongoose');
+
+const branchSchema = new mongoose.Schema(
+    {
+        name: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+
+        departmentId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Department',
+            required: true,
+        },
+
+        departmentName: String,
+
+        duration: {
+            type: Number,
+            min: 1,
+            max: 8,
+            required: true,
+        },
+
+        status: {
+            type: String,
+            enum: ['Active', 'Inactive'],
+            default: 'Active',
+        },
+
+        deletedAt: {
+            type: Date,
+            default: null,
+        },
+    },
+    { timestamps: true },
+);
+
+module.exports = mongoose.model('Branch', branchSchema);

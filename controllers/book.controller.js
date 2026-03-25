@@ -1,0 +1,467 @@
+const Book = require('../models/book.model');
+const University = require('../models/university.model');
+const College = require('../models/college.model');
+const Department = require('../models/department.model');
+const Branch = require('../models/branch.model');
+const status = require('../utils/statusCodes');
+
+exports.createBook = async (req, res) => {
+    try {
+        const {
+            title,
+            author,
+            publisherId,
+            publisherName,
+            isbn,
+            bookType,
+            language,
+            edition,
+            originalPrice,
+            sellingPrice,
+            stock,
+            coverImage,
+            academicDistribution,
+        } = req.body;
+
+        if (isbn) {
+            const existing = await Book.findOne({ isbn, deletedAt: null });
+            if (existing) {
+                return res.status(status.Conflict).json({
+                    success: false,
+                    message: 'Book with this ISBN already exists',
+                });
+            }
+        }
+
+        const processedDistribution = [];
+
+        for (let item of academicDistribution) {
+            const branch = await Branch.findById(item.branchId);
+            if (!branch) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'Invalid branchId',
+                });
+            }
+
+            if (item.semesters) {
+                const invalidSem = item.semesters.some((sem) => sem > branch.duration);
+
+                if (invalidSem) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: `Semester exceeds branch duration (${branch.duration})`,
+                    });
+                }
+            }
+
+            processedDistribution.push({
+                branchId: branch._id,
+                branchName: branch.name,
+                semesters: item.semesters || [],
+            });
+        }
+
+        const book = await Book.create({
+            title,
+            author,
+            publisherId,
+            publisherName,
+            isbn,
+            bookType,
+            language,
+            edition,
+            originalPrice,
+            sellingPrice,
+            stock,
+            coverImage,
+            academicDistribution: processedDistribution,
+        });
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Book created successfully',
+            data: book,
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getBooks = async (req, res) => {
+    try {
+        const { search, status: statusFilter, bookType, minPrice, maxPrice, page, limit } = req.query;
+
+        let filter = { deletedAt: null };
+
+        if (search) {
+            filter.$or = [
+                { title: { $regex: search, $options: 'i' } },
+                { author: { $regex: search, $options: 'i' } },
+                { publisherName: { $regex: search, $options: 'i' } },
+                { isbn: { $regex: search, $options: 'i' } },
+            ];
+        }
+
+        if (statusFilter) {
+            filter.status = statusFilter;
+        }
+
+        if (bookType) {
+            filter.bookType = bookType;
+        }
+
+        if (minPrice || maxPrice) {
+            filter.sellingPrice = {};
+            if (minPrice) filter.sellingPrice.$gte = Number(minPrice);
+            if (maxPrice) filter.sellingPrice.$lte = Number(maxPrice);
+        }
+
+        const hasPagination = page && limit;
+        const skip = hasPagination ? (page - 1) * limit : 0;
+
+        const booksPipeline = [{ $sort: { createdAt: -1 } }];
+
+        if (hasPagination) {
+            booksPipeline.push({ $skip: Number(skip) }, { $limit: Number(limit) });
+        }
+
+        const result = await Book.aggregate([
+            { $match: filter },
+
+            {
+                $facet: {
+                    books: booksPipeline,
+
+                    totalCount: [{ $count: 'count' }],
+
+                    meta: [
+                        {
+                            $group: {
+                                _id: null,
+                                totalTitles: { $sum: 1 },
+
+                                activeLists: {
+                                    $sum: {
+                                        $cond: [{ $eq: ['$status', 'Active'] }, 1, 0],
+                                    },
+                                },
+
+                                lowStock: {
+                                    $sum: {
+                                        $cond: [
+                                            {
+                                                $and: [{ $gt: ['$stock', 0] }, { $lte: ['$stock', 5] }],
+                                            },
+                                            1,
+                                            0,
+                                        ],
+                                    },
+                                },
+
+                                outOfStock: {
+                                    $sum: {
+                                        $cond: [{ $eq: ['$stock', 0] }, 1, 0],
+                                    },
+                                },
+                            },
+                        },
+                    ],
+                },
+            },
+        ]);
+
+        const books = result[0].books;
+        const total = result[0].totalCount[0]?.count || 0;
+        const meta = result[0].meta[0] || {
+            totalTitles: 0,
+            activeLists: 0,
+            lowStock: 0,
+            outOfStock: 0,
+        };
+
+        return res.status(status.OK).json({
+            success: true,
+            data: books,
+
+            pagination: hasPagination
+                ? {
+                      total,
+                      page: Number(page),
+                      limit: Number(limit),
+                  }
+                : null,
+
+            meta,
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getBookById = async (req, res) => {
+    try {
+        const data = await Book.findOne({
+            _id: req.params.id,
+            deletedAt: null,
+        });
+
+        if (!data) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Book not found',
+            });
+        }
+
+        const enrichedDistribution = [];
+
+        for (let item of data.academicDistribution) {
+            const branch = await Branch.findById(item.branchId);
+            if (!branch) continue;
+
+            const department = await Department.findById(branch.departmentId);
+            const college = department ? await College.findById(department.collegeId) : null;
+            const university = college ? await University.findById(college.universityId) : null;
+
+            enrichedDistribution.push({
+                branchId: branch._id,
+                branchName: branch.name,
+                departmentId: department?._id,
+                departmentName: department?.name,
+                collegeId: college?._id,
+                collegeName: college?.name,
+                universityId: university?._id,
+                universityName: university?.name,
+                semesters: item.semesters,
+            });
+        }
+
+        const responseData = {
+            ...data.toObject(),
+            academicDistribution: enrichedDistribution,
+        };
+
+        return res.status(status.OK).json({
+            success: true,
+            data: responseData,
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.updateBook = async (req, res) => {
+    try {
+        const updateData = { ...req.body };
+
+        if (updateData.academicDistribution) {
+            const processedDistribution = [];
+            const branchSet = new Set();
+
+            for (let item of updateData.academicDistribution) {
+                if (branchSet.has(item.branchId.toString())) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'Duplicate branchId in academicDistribution',
+                    });
+                }
+                branchSet.add(item.branchId.toString());
+
+                const branch = await Branch.findById(item.branchId);
+                if (!branch) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'Invalid branchId',
+                    });
+                }
+
+                if (item.semesters) {
+                    const invalidSem = item.semesters.some((sem) => sem > branch.duration);
+
+                    if (invalidSem) {
+                        return res.status(status.BadRequest).json({
+                            success: false,
+                            message: `Semester exceeds branch duration (${branch.duration})`,
+                        });
+                    }
+                }
+
+                processedDistribution.push({
+                    branchId: branch._id,
+                    branchName: branch.name,
+                    semesters: item.semesters || [],
+                });
+            }
+
+            updateData.academicDistribution = processedDistribution;
+        }
+
+        if (updateData.isbn) {
+            const existing = await Book.findOne({
+                isbn: updateData.isbn,
+                _id: { $ne: req.params.id },
+                deletedAt: null,
+            });
+
+            if (existing) {
+                return res.status(status.Conflict).json({
+                    success: false,
+                    message: 'Book with this ISBN already exists',
+                });
+            }
+        }
+
+        const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { new: true });
+
+        if (!data) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Book not found',
+            });
+        }
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Book updated successfully',
+            data,
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.deleteBook = async (req, res) => {
+    try {
+        const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, { deletedAt: new Date() }, { new: true });
+
+        if (!data) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Book not found',
+            });
+        }
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Book deleted successfully',
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getHierarchyAdvanced = async (req, res) => {
+    try {
+        const { search, page = 1, limit = 2, semester } = req.query;
+
+        const skip = (page - 1) * limit;
+        const regex = search ? new RegExp(search, 'i') : null;
+        const sem = semester ? Number(semester) : null;
+
+        let result = [];
+        const total = await University.countDocuments({ deletedAt: null });
+
+        const universities = await University.find({ deletedAt: null }).sort({ createdAt: -1 }).skip(Number(skip)).limit(Number(limit));
+
+        for (let uni of universities) {
+            const colleges = await College.find({
+                universityId: uni._id,
+                deletedAt: null,
+            });
+
+            const collegeData = [];
+
+            for (let col of colleges) {
+                const departments = await Department.find({
+                    collegeId: col._id,
+                    deletedAt: null,
+                });
+
+                const deptData = [];
+
+                for (let dep of departments) {
+                    const branches = await Branch.find({
+                        departmentId: dep._id,
+                        deletedAt: null,
+                    });
+
+                    // ✅ FIXED BRANCH FILTER
+                    const branchData = branches
+                        .filter((b) => {
+                            // ❗ skip invalid data
+                            if (!b.duration) return false;
+
+                            const matchSem = !sem || b.duration >= sem;
+
+                            const matchSearch =
+                                !search || regex.test(uni.name) || regex.test(col.name) || regex.test(dep.name) || regex.test(b.name);
+
+                            return matchSem && matchSearch;
+                        })
+                        .map((b) => ({
+                            branchId: b._id,
+                            branchName: b.name,
+                            semesters: Array.from({ length: b.duration }, (_, i) => i + 1),
+                        }));
+
+                    // ✅ ONLY PUSH IF VALID BRANCH EXISTS
+                    if (branchData.length) {
+                        deptData.push({
+                            departmentId: dep._id,
+                            departmentName: dep.name,
+                            branches: branchData,
+                        });
+                    }
+                }
+
+                // ✅ ONLY PUSH IF VALID DEPARTMENT EXISTS
+                if (deptData.length) {
+                    collegeData.push({
+                        collegeId: col._id,
+                        collegeName: col.name,
+                        departments: deptData,
+                    });
+                }
+            }
+
+            // ✅ ONLY PUSH IF VALID COLLEGE EXISTS
+            if (collegeData.length) {
+                result.push({
+                    universityId: uni._id,
+                    universityName: uni.name,
+                    colleges: collegeData,
+                });
+            }
+        }
+
+        return res.status(status.OK).json({
+            success: true,
+            data: result,
+            pagination: {
+                total,
+                page: Number(page),
+                limit: Number(limit),
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
