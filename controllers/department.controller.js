@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Department = require('../models/department.model');
 const College = require('../models/college.model');
+const Branch = require('../models/branch.model');
 const status = require('../utils/statusCodes');
 
 exports.createDepartment = async (req, res) => {
@@ -343,7 +344,7 @@ exports.deleteDepartment = async (req, res) => {
     try {
         const department = await Department.findOneAndUpdate(
             { _id: req.params.id, deletedAt: null },
-            { deletedAt: new Date() },
+            { $set: { deletedAt: new Date() } },
             { new: true },
         );
 
@@ -354,9 +355,11 @@ exports.deleteDepartment = async (req, res) => {
             });
         }
 
+        await Branch.updateMany({ departmentId: req.params.id, deletedAt: null }, { $set: { deletedAt: new Date() } });
+
         return res.status(status.OK).json({
             success: true,
-            message: 'Department deleted successfully',
+            message: 'Department and related branches deleted successfully',
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

@@ -1,4 +1,7 @@
 const University = require('../models/university.model');
+const College = require('../models/college.model');
+const Department = require('../models/department.model');
+const Branch = require('../models/branch.model');
 const status = require('../utils/statusCodes');
 
 exports.createUniversity = async (req, res) => {
@@ -204,9 +207,12 @@ exports.updateUniversity = async (req, res) => {
 };
 exports.deleteUniversity = async (req, res) => {
     try {
+        const universityId = req.params.id;
+        const deletedAt = new Date();
+
         const university = await University.findOneAndUpdate(
-            { _id: req.params.id, deletedAt: null },
-            { deletedAt: new Date() },
+            { _id: universityId, deletedAt: null },
+            { $set: { deletedAt } },
             { new: true },
         );
 
@@ -217,9 +223,29 @@ exports.deleteUniversity = async (req, res) => {
             });
         }
 
+        const colleges = await College.find({
+            universityId,
+            deletedAt: null,
+        }).select('_id');
+
+        const collegeIds = colleges.map((college) => college._id);
+
+        await College.updateMany({ universityId, deletedAt: null }, { $set: { deletedAt } });
+
+        const departments = await Department.find({
+            collegeId: { $in: collegeIds },
+            deletedAt: null,
+        }).select('_id');
+
+        const departmentIds = departments.map((department) => department._id);
+
+        await Department.updateMany({ collegeId: { $in: collegeIds }, deletedAt: null }, { $set: { deletedAt } });
+
+        await Branch.updateMany({ departmentId: { $in: departmentIds }, deletedAt: null }, { $set: { deletedAt } });
+
         return res.status(status.OK).json({
             success: true,
-            message: 'University deleted successfully',
+            message: 'University deleted successfully with all related data',
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
