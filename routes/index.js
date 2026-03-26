@@ -1,13 +1,12 @@
 const express = require('express');
-
-const adminRoutes = require('./admin.route');
-const publisherRoutes = require('./publisher.routes');
-const bookRoutes = require('./book.route');
-
 const router = express.Router();
 
-router.use('/admin', adminRoutes);
-router.use('/publishers', publisherRoutes);
-router.use('/books', bookRoutes);
+router.use('/admin', require('./admin.route'));
+router.use('/publishers', require('./publisher.routes'));
+router.use('/books', require('./book.route'));
+router.use('/universities', require('./university.route'));
+router.use('/colleges', require('./college.routes'));
+router.use('/departments', require('./department.routes'));
+router.use('/branches', require('./branch.routes'));
 
 module.exports = router;

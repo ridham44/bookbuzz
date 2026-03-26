@@ -60,7 +60,10 @@ const bookSchema = new mongoose.Schema(
                 semesters: [Number],
             },
         ],
-
+        createdAt: {
+            type: Date,
+            default: Date.now,
+        },
         deletedAt: {
             type: Date,
             default: null,

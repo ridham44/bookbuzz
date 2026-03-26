@@ -20,7 +20,11 @@ const adminSchema = new mongoose.Schema(
         role: {
             type: String,
             enum: ['admin', 'user'],
-            default: 'admin', 
+            default: 'admin',
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now,
         },
         deletedAt: {
             type: Date,
@@ -28,7 +32,7 @@ const adminSchema = new mongoose.Schema(
         },
     },
     {
-        timestamps: true, 
+        timestamps: true,
     },
 );
 
