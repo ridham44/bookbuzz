@@ -64,7 +64,17 @@ exports.getBranches = async (req, res) => {
             matchFilter.$or = [
                 { name: { $regex: search, $options: 'i' } },
                 { departmentName: { $regex: search, $options: 'i' } },
-                { stream: { $regex: search, $options: 'i' } },
+                {
+                    $expr: {
+                        $regexMatch: {
+                            input: {
+                                $cond: [{ $regexMatch: { input: '$name', regex: /^Bachelor/i } }, 'UG', 'PG'],
+                            },
+                            regex: search,
+                            options: 'i',
+                        },
+                    },
+                },
             ];
         }
 
@@ -87,7 +97,11 @@ exports.getBranches = async (req, res) => {
                 });
             }
 
-            matchFilter.stream = stream;
+            if (stream === 'UG') {
+                matchFilter.name = { $regex: /^Bachelor/i };
+            } else {
+                matchFilter.name = { $not: /^Bachelor/i };
+            }
         }
 
         if (departmentId) {
@@ -121,12 +135,14 @@ exports.getBranches = async (req, res) => {
                     name: 1,
                     departmentId: 1,
                     departmentName: 1,
-                    stream: 1,
                     duration: 1,
                     status: 1,
                     createdAt: 1,
                     updatedAt: 1,
                     departmentActualName: '$department.name',
+                    stream: {
+                        $cond: [{ $regexMatch: { input: '$name', regex: /^Bachelor/i } }, 'UG', 'PG'],
+                    },
                 },
             },
             { $sort: { createdAt: -1 } },
@@ -135,9 +151,9 @@ exports.getBranches = async (req, res) => {
         let pagination = null;
 
         if (page && limit) {
-            const skip = (page - 1) * limit;
+            const skip = (Number(page) - 1) * Number(limit);
 
-            branchPipeline.push({ $skip: Number(skip) });
+            branchPipeline.push({ $skip: skip });
             branchPipeline.push({ $limit: Number(limit) });
 
             pagination = {
@@ -164,12 +180,12 @@ exports.getBranches = async (req, res) => {
                                 },
                                 ugStreams: {
                                     $sum: {
-                                        $cond: [{ $eq: ['$stream', 'UG'] }, 1, 0],
+                                        $cond: [{ $regexMatch: { input: '$name', regex: /^Bachelor/i } }, 1, 0],
                                     },
                                 },
                                 pgStreams: {
                                     $sum: {
-                                        $cond: [{ $eq: ['$stream', 'PG'] }, 1, 0],
+                                        $cond: [{ $not: [{ $regexMatch: { input: '$name', regex: /^Bachelor/i } }] }, 1, 0],
                                     },
                                 },
                             },

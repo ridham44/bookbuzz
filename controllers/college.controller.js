@@ -195,6 +195,8 @@ exports.getColleges = async (req, res) => {
                 totalColleges: stats.totalColleges,
                 active: stats.active,
                 inactive: stats.inactive,
+                awatingAffiliation: 0, //stats.awatingAffiliation || 0,
+                lowEnrollment: 0, //stats.lowEnrollment || 0,
             },
         };
 

@@ -19,11 +19,11 @@ const branchSchema = new mongoose.Schema(
             trim: true,
         },
 
-        stream: {
-            type: String,
-            enum: ['UG', 'PG'],
-            required: true,
-        },
+        // stream: {
+        //     type: String,
+        //     enum: ['UG', 'PG'],
+        //     required: true,
+        // },
 
         duration: {
             type: Number,

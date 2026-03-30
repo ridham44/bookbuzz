@@ -129,9 +129,9 @@ exports.getDepartments = async (req, res) => {
         let pagination = null;
 
         if (page && limit) {
-            const skip = (page - 1) * limit;
+            const skip = (Number(page) - 1) * Number(limit);
 
-            departmentPipeline.push({ $skip: Number(skip) });
+            departmentPipeline.push({ $skip: skip });
             departmentPipeline.push({ $limit: Number(limit) });
 
             pagination = {
@@ -161,6 +161,26 @@ exports.getDepartments = async (req, res) => {
                                         $cond: [{ $eq: ['$status', 'Inactive'] }, 1, 0],
                                     },
                                 },
+                                linkedCollegeIds: {
+                                    $addToSet: '$collegeId',
+                                },
+                            },
+                        },
+                        {
+                            $project: {
+                                _id: 0,
+                                totalDepartments: 1,
+                                active: 1,
+                                inactive: 1,
+                                clgLinked: {
+                                    $size: {
+                                        $filter: {
+                                            input: '$linkedCollegeIds',
+                                            as: 'collegeId',
+                                            cond: { $ne: ['$$collegeId', null] },
+                                        },
+                                    },
+                                },
                             },
                         },
                     ],
@@ -174,6 +194,7 @@ exports.getDepartments = async (req, res) => {
             totalDepartments: 0,
             active: 0,
             inactive: 0,
+            clgLinked: 0,
         };
 
         const response = {
@@ -183,6 +204,7 @@ exports.getDepartments = async (req, res) => {
                 totalDepartments: stats.totalDepartments,
                 active: stats.active,
                 inactive: stats.inactive,
+                clgLinked: stats.clgLinked,
             },
         };
 

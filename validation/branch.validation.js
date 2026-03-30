@@ -42,19 +42,19 @@ exports.validateCreateBranch = (req, res, next) => {
             });
         }
 
-        if (!stream) {
-            return res.status(status.BadRequest).json({
-                success: false,
-                message: 'Stream is required',
-            });
-        }
+        // if (!stream) {
+        //     return res.status(status.BadRequest).json({
+        //         success: false,
+        //         message: 'Stream is required',
+        //     });
+        // }
 
-        if (!['UG', 'PG'].includes(stream)) {
-            return res.status(status.BadRequest).json({
-                success: false,
-                message: 'Stream must be UG or PG',
-            });
-        }
+        // if (!['UG', 'PG'].includes(stream)) {
+        //     return res.status(status.BadRequest).json({
+        //         success: false,
+        //         message: 'Stream must be UG or PG',
+        //     });
+        // }
 
         if (duration === undefined || duration === null || duration === '') {
             return res.status(status.BadRequest).json({
@@ -111,12 +111,12 @@ exports.validateUpdateBranch = (req, res, next) => {
             });
         }
 
-        if (stream && !['UG', 'PG'].includes(stream)) {
-            return res.status(status.BadRequest).json({
-                success: false,
-                message: 'Stream must be UG or PG',
-            });
-        }
+        // if (stream && !['UG', 'PG'].includes(stream)) {
+        //     return res.status(status.BadRequest).json({
+        //         success: false,
+        //         message: 'Stream must be UG or PG',
+        //     });
+        // }
 
         if (duration !== undefined && (isNaN(duration) || Number(duration) < 1 || Number(duration) > 8)) {
             return res.status(status.BadRequest).json({
