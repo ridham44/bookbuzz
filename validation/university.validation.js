@@ -4,9 +4,8 @@ const nameRegex = /^[A-Za-z\s]+$/;
 
 exports.validateCreateUniversity = (req, res, next) => {
     try {
-        const { name, country, state, city, status: uniStatus } = req.body;
+        const { name, country, state, city, pincode, status: uniStatus } = req.body;
 
-        
         if (!name) {
             return res.status(status.BadRequest).json({
                 success: false,
@@ -67,6 +66,13 @@ exports.validateCreateUniversity = (req, res, next) => {
             return res.status(status.BadRequest).json({
                 success: false,
                 message: 'Invalid status',
+            });
+        }
+
+        if (pincode && !/^\d{5,6}$/.test(pincode)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Pincode must be a valid 5 or 6 digit number',
             });
         }
 
