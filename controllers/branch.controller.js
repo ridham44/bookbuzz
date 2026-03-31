@@ -139,7 +139,6 @@ exports.getBranches = async (req, res) => {
                     status: 1,
                     createdAt: 1,
                     updatedAt: 1,
-                    departmentActualName: '$department.name',
                     stream: {
                         $cond: [{ $regexMatch: { input: '$name', regex: /^Bachelor/i } }, 'UG', 'PG'],
                     },
