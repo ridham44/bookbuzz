@@ -7,6 +7,7 @@ const status = require('../utils/statusCodes');
 exports.createUniversity = async (req, res) => {
     try {
         const { name, country, state, city, pincode, status: uniStatus } = req.body;
+        console.log(req.body);
 
         let existing = await University.findOne({ name, deletedAt: null });
 

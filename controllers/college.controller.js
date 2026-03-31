@@ -180,7 +180,13 @@ exports.getColleges = async (req, res) => {
             },
         ]);
 
-        const colleges = result[0].colleges;
+        const colleges = result[0].colleges.map(college => ({
+            ...college,
+            students: 0,
+            department: 0,
+            spending: 0,
+            revenue: 0
+        }));
         const totalCount = result[0].totalCount[0]?.count || 0;
         const stats = result[0].stats[0] || {
             totalColleges: 0,
