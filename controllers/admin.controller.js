@@ -84,9 +84,14 @@ exports.login = async (req, res) => {
 
 exports.changePassword = async (req, res) => {
     try {
-        const { email, oldPassword, newPassword } = req.body;
+        const { oldPassword, newPassword } = req.body;
 
-        const admin = await Admin.findOne({ email, deletedAt: null });
+        const adminId = req.user.id;
+
+        const admin = await Admin.findOne({
+            _id: adminId,
+            deletedAt: null,
+        });
 
         if (!admin) {
             return res.status(status.NotFound).json({

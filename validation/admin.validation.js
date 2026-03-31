@@ -51,27 +51,11 @@ exports.loginValidation = (req, res, next) => {
 };
 
 exports.changePasswordValidation = (req, res, next) => {
-    let { email, oldPassword, newPassword, confirmPassword } = req.body;
+    let { oldPassword, newPassword, confirmPassword } = req.body;
 
-    email = email?.trim();
     oldPassword = oldPassword?.trim();
     newPassword = newPassword?.trim();
     confirmPassword = confirmPassword?.trim();
-
-    if (!email || !oldPassword || !newPassword || !confirmPassword) {
-        return res.status(status.BadRequest).json({
-            success: false,
-            message: 'All fields are required',
-        });
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-        return res.status(status.BadRequest).json({
-            success: false,
-            message: 'Invalid email format',
-        });
-    }
 
     if (newPassword.length < 6) {
         return res.status(status.BadRequest).json({
