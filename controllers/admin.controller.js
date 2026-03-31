@@ -21,7 +21,7 @@ exports.register = async (req, res) => {
             name,
             email,
             password: hashedPassword,
-            role: role || 'user', 
+            role: role || 'user',
         });
 
         return res.status(status.CREATED).json({
@@ -41,15 +41,21 @@ exports.login = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        const admin = await Admin.findOne({ email });
+        const admin = await Admin.findOne({
+            email,
+            role: 'admin',
+            deletedAt: null,
+        });
+
         if (!admin) {
             return res.status(status.Unauthorized).json({
                 success: false,
-                message: 'Invalid credentials',
+                message: 'Invalid credentials or not an admin',
             });
         }
 
         const isMatch = await bcrypt.compare(password, admin.password);
+
         if (!isMatch) {
             return res.status(status.Unauthorized).json({
                 success: false,
@@ -60,12 +66,59 @@ exports.login = async (req, res) => {
         const token = generateToken({
             id: admin._id,
             email: admin.email,
+            role: admin.role, // include role in token
         });
 
         return res.status(status.OK).json({
             success: true,
-            message: 'Login successful',
+            message: 'Admin login successful',
             token,
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.changePassword = async (req, res) => {
+    try {
+        const { email, oldPassword, newPassword } = req.body;
+
+        const admin = await Admin.findOne({ email, deletedAt: null });
+
+        if (!admin) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Admin not found',
+            });
+        }
+
+        const isPasswordMatch = await bcrypt.compare(oldPassword, admin.password);
+
+        if (!isPasswordMatch) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Old password is incorrect',
+            });
+        }
+
+        if (oldPassword === newPassword) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'New password must be different from old password',
+            });
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+        admin.password = hashedPassword;
+        await admin.save();
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Password changed successfully',
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
