@@ -18,19 +18,19 @@ const departmentSchema = new mongoose.Schema(
             type: String,
         },
 
-        category: {
-            type: String,
-        },
+        // category: {
+        //     type: String,
+        // },
 
-        facultyCount: {
-            type: Number,
-            default: 0,
-        },
+        // facultyCount: {
+        //     type: Number,
+        //     default: 0,
+        // },
 
-        studentEnrollment: {
-            type: Number,
-            default: 0,
-        },
+        // studentEnrollment: {
+        //     type: Number,
+        //     default: 0,
+        // },
 
         status: {
             type: String,

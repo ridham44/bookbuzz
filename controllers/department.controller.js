@@ -6,7 +6,7 @@ const status = require('../utils/statusCodes');
 
 exports.createDepartment = async (req, res) => {
     try {
-        const { name, collegeId, category, facultyCount, studentEnrollment, status: departmentStatus } = req.body;
+        const { name, collegeId, status: departmentStatus } = req.body;
 
         const college = await College.findOne({
             _id: collegeId,
@@ -37,9 +37,6 @@ exports.createDepartment = async (req, res) => {
             name,
             collegeId,
             collegeName: college.name,
-            category,
-            facultyCount,
-            studentEnrollment,
             status: departmentStatus,
         });
 
@@ -63,11 +60,7 @@ exports.getDepartments = async (req, res) => {
         let matchFilter = { deletedAt: null };
 
         if (search) {
-            matchFilter.$or = [
-                { name: { $regex: search, $options: 'i' } },
-                { collegeName: { $regex: search, $options: 'i' } },
-                { category: { $regex: search, $options: 'i' } },
-            ];
+            matchFilter.$or = [{ name: { $regex: search, $options: 'i' } }, { collegeName: { $regex: search, $options: 'i' } }];
         }
 
         if (statusFilter) {
@@ -114,9 +107,6 @@ exports.getDepartments = async (req, res) => {
                     name: 1,
                     collegeId: 1,
                     collegeName: 1,
-                    category: 1,
-                    facultyCount: 1,
-                    studentEnrollment: 1,
                     status: 1,
                     createdAt: 1,
                     updatedAt: 1,
@@ -260,9 +250,6 @@ exports.getDepartmentById = async (req, res) => {
                     name: 1,
                     collegeId: 1,
                     collegeName: 1,
-                    category: 1,
-                    facultyCount: 1,
-                    studentEnrollment: 1,
                     status: 1,
                     createdAt: 1,
                     updatedAt: 1,
