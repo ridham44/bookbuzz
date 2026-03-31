@@ -110,7 +110,6 @@ exports.getDepartments = async (req, res) => {
                     status: 1,
                     createdAt: 1,
                     updatedAt: 1,
-                    collegeActualName: '$college.name',
                 },
             },
             { $sort: { createdAt: -1 } },
