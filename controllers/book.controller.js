@@ -97,15 +97,6 @@ exports.getBooks = async (req, res) => {
 
         let filter = { deletedAt: null };
 
-        if (search) {
-            filter.$or = [
-                { title: { $regex: search, $options: 'i' } },
-                { author: { $regex: search, $options: 'i' } },
-                { publisherName: { $regex: search, $options: 'i' } },
-                { isbn: { $regex: search, $options: 'i' } },
-            ];
-        }
-
         if (statusFilter) {
             filter.status = statusFilter;
         }
@@ -121,20 +112,411 @@ exports.getBooks = async (req, res) => {
         }
 
         const hasPagination = page && limit;
-        const skip = hasPagination ? (page - 1) * limit : 0;
+        const skip = hasPagination ? (Number(page) - 1) * Number(limit) : 0;
 
-        const booksPipeline = [{ $sort: { createdAt: -1 } }];
-
-        if (hasPagination) {
-            booksPipeline.push({ $skip: Number(skip) }, { $limit: Number(limit) });
-        }
-
-        const result = await Book.aggregate([
+        const pipeline = [
             { $match: filter },
 
             {
+                $lookup: {
+                    from: 'branches',
+                    localField: 'academicDistribution.branchId',
+                    foreignField: '_id',
+                    as: 'branchDetails',
+                },
+            },
+            {
+                $lookup: {
+                    from: 'departments',
+                    localField: 'branchDetails.departmentId',
+                    foreignField: '_id',
+                    as: 'departmentDetails',
+                },
+            },
+            {
+                $lookup: {
+                    from: 'colleges',
+                    localField: 'departmentDetails.collegeId',
+                    foreignField: '_id',
+                    as: 'collegeDetails',
+                },
+            },
+            {
+                $lookup: {
+                    from: 'universities',
+                    localField: 'collegeDetails.universityId',
+                    foreignField: '_id',
+                    as: 'universityDetails',
+                },
+            },
+        ];
+
+        if (search) {
+            pipeline.push({
+                $match: {
+                    $or: [
+                        { title: { $regex: search, $options: 'i' } },
+                        { author: { $regex: search, $options: 'i' } },
+                        { publisherName: { $regex: search, $options: 'i' } },
+                        { isbn: { $regex: search, $options: 'i' } },
+                        { 'branchDetails.name': { $regex: search, $options: 'i' } },
+                        { 'departmentDetails.name': { $regex: search, $options: 'i' } },
+                        { 'collegeDetails.name': { $regex: search, $options: 'i' } },
+                        { 'universityDetails.name': { $regex: search, $options: 'i' } },
+                    ],
+                },
+            });
+        }
+
+        const result = await Book.aggregate([
+            ...pipeline,
+            {
                 $facet: {
-                    books: booksPipeline,
+                    data: [
+                        {
+                            $addFields: {
+                                academicDistribution: {
+                                    $map: {
+                                        input: '$academicDistribution',
+                                        as: 'dist',
+                                        in: {
+                                            branchId: '$$dist.branchId',
+                                            branchName: {
+                                                $let: {
+                                                    vars: {
+                                                        branch: {
+                                                            $arrayElemAt: [
+                                                                {
+                                                                    $filter: {
+                                                                        input: '$branchDetails',
+                                                                        as: 'b',
+                                                                        cond: { $eq: ['$$b._id', '$$dist.branchId'] },
+                                                                    },
+                                                                },
+                                                                0,
+                                                            ],
+                                                        },
+                                                    },
+                                                    in: '$$branch.name',
+                                                },
+                                            },
+                                            departmentId: {
+                                                $let: {
+                                                    vars: {
+                                                        branch: {
+                                                            $arrayElemAt: [
+                                                                {
+                                                                    $filter: {
+                                                                        input: '$branchDetails',
+                                                                        as: 'b',
+                                                                        cond: { $eq: ['$$b._id', '$$dist.branchId'] },
+                                                                    },
+                                                                },
+                                                                0,
+                                                            ],
+                                                        },
+                                                    },
+                                                    in: '$$branch.departmentId',
+                                                },
+                                            },
+                                            departmentName: {
+                                                $let: {
+                                                    vars: {
+                                                        branch: {
+                                                            $arrayElemAt: [
+                                                                {
+                                                                    $filter: {
+                                                                        input: '$branchDetails',
+                                                                        as: 'b',
+                                                                        cond: { $eq: ['$$b._id', '$$dist.branchId'] },
+                                                                    },
+                                                                },
+                                                                0,
+                                                            ],
+                                                        },
+                                                    },
+                                                    in: {
+                                                        $let: {
+                                                            vars: {
+                                                                department: {
+                                                                    $arrayElemAt: [
+                                                                        {
+                                                                            $filter: {
+                                                                                input: '$departmentDetails',
+                                                                                as: 'd',
+                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                            },
+                                                                        },
+                                                                        0,
+                                                                    ],
+                                                                },
+                                                            },
+                                                            in: '$$department.name',
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                            collegeId: {
+                                                $let: {
+                                                    vars: {
+                                                        branch: {
+                                                            $arrayElemAt: [
+                                                                {
+                                                                    $filter: {
+                                                                        input: '$branchDetails',
+                                                                        as: 'b',
+                                                                        cond: { $eq: ['$$b._id', '$$dist.branchId'] },
+                                                                    },
+                                                                },
+                                                                0,
+                                                            ],
+                                                        },
+                                                    },
+                                                    in: {
+                                                        $let: {
+                                                            vars: {
+                                                                department: {
+                                                                    $arrayElemAt: [
+                                                                        {
+                                                                            $filter: {
+                                                                                input: '$departmentDetails',
+                                                                                as: 'd',
+                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                            },
+                                                                        },
+                                                                        0,
+                                                                    ],
+                                                                },
+                                                            },
+                                                            in: '$$department.collegeId',
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                            collegeName: {
+                                                $let: {
+                                                    vars: {
+                                                        branch: {
+                                                            $arrayElemAt: [
+                                                                {
+                                                                    $filter: {
+                                                                        input: '$branchDetails',
+                                                                        as: 'b',
+                                                                        cond: { $eq: ['$$b._id', '$$dist.branchId'] },
+                                                                    },
+                                                                },
+                                                                0,
+                                                            ],
+                                                        },
+                                                    },
+                                                    in: {
+                                                        $let: {
+                                                            vars: {
+                                                                department: {
+                                                                    $arrayElemAt: [
+                                                                        {
+                                                                            $filter: {
+                                                                                input: '$departmentDetails',
+                                                                                as: 'd',
+                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                            },
+                                                                        },
+                                                                        0,
+                                                                    ],
+                                                                },
+                                                            },
+                                                            in: {
+                                                                $let: {
+                                                                    vars: {
+                                                                        college: {
+                                                                            $arrayElemAt: [
+                                                                                {
+                                                                                    $filter: {
+                                                                                        input: '$collegeDetails',
+                                                                                        as: 'c',
+                                                                                        cond: {
+                                                                                            $eq: ['$$c._id', '$$department.collegeId'],
+                                                                                        },
+                                                                                    },
+                                                                                },
+                                                                                0,
+                                                                            ],
+                                                                        },
+                                                                    },
+                                                                    in: '$$college.name',
+                                                                },
+                                                            },
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                            universityId: {
+                                                $let: {
+                                                    vars: {
+                                                        branch: {
+                                                            $arrayElemAt: [
+                                                                {
+                                                                    $filter: {
+                                                                        input: '$branchDetails',
+                                                                        as: 'b',
+                                                                        cond: { $eq: ['$$b._id', '$$dist.branchId'] },
+                                                                    },
+                                                                },
+                                                                0,
+                                                            ],
+                                                        },
+                                                    },
+                                                    in: {
+                                                        $let: {
+                                                            vars: {
+                                                                department: {
+                                                                    $arrayElemAt: [
+                                                                        {
+                                                                            $filter: {
+                                                                                input: '$departmentDetails',
+                                                                                as: 'd',
+                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                            },
+                                                                        },
+                                                                        0,
+                                                                    ],
+                                                                },
+                                                            },
+                                                            in: {
+                                                                $let: {
+                                                                    vars: {
+                                                                        college: {
+                                                                            $arrayElemAt: [
+                                                                                {
+                                                                                    $filter: {
+                                                                                        input: '$collegeDetails',
+                                                                                        as: 'c',
+                                                                                        cond: {
+                                                                                            $eq: ['$$c._id', '$$department.collegeId'],
+                                                                                        },
+                                                                                    },
+                                                                                },
+                                                                                0,
+                                                                            ],
+                                                                        },
+                                                                    },
+                                                                    in: '$$college.universityId',
+                                                                },
+                                                            },
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                            universityName: {
+                                                $let: {
+                                                    vars: {
+                                                        branch: {
+                                                            $arrayElemAt: [
+                                                                {
+                                                                    $filter: {
+                                                                        input: '$branchDetails',
+                                                                        as: 'b',
+                                                                        cond: { $eq: ['$$b._id', '$$dist.branchId'] },
+                                                                    },
+                                                                },
+                                                                0,
+                                                            ],
+                                                        },
+                                                    },
+                                                    in: {
+                                                        $let: {
+                                                            vars: {
+                                                                department: {
+                                                                    $arrayElemAt: [
+                                                                        {
+                                                                            $filter: {
+                                                                                input: '$departmentDetails',
+                                                                                as: 'd',
+                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                            },
+                                                                        },
+                                                                        0,
+                                                                    ],
+                                                                },
+                                                            },
+                                                            in: {
+                                                                $let: {
+                                                                    vars: {
+                                                                        college: {
+                                                                            $arrayElemAt: [
+                                                                                {
+                                                                                    $filter: {
+                                                                                        input: '$collegeDetails',
+                                                                                        as: 'c',
+                                                                                        cond: {
+                                                                                            $eq: ['$$c._id', '$$department.collegeId'],
+                                                                                        },
+                                                                                    },
+                                                                                },
+                                                                                0,
+                                                                            ],
+                                                                        },
+                                                                    },
+                                                                    in: {
+                                                                        $let: {
+                                                                            vars: {
+                                                                                university: {
+                                                                                    $arrayElemAt: [
+                                                                                        {
+                                                                                            $filter: {
+                                                                                                input: '$universityDetails',
+                                                                                                as: 'u',
+                                                                                                cond: {
+                                                                                                    $eq: [
+                                                                                                        '$$u._id',
+                                                                                                        '$$college.universityId',
+                                                                                                    ],
+                                                                                                },
+                                                                                            },
+                                                                                        },
+                                                                                        0,
+                                                                                    ],
+                                                                                },
+                                                                            },
+                                                                            in: '$$university.name',
+                                                                        },
+                                                                    },
+                                                                },
+                                                            },
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                            semesters: '$$dist.semesters',
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                        {
+                            $project: {
+                                title: 1,
+                                author: 1,
+                                publisherId: 1,
+                                publisherName: 1,
+                                isbn: 1,
+                                bookType: 1,
+                                language: 1,
+                                edition: 1,
+                                originalPrice: 1,
+                                sellingPrice: 1,
+                                stock: 1,
+                                coverImage: 1,
+                                status: 1,
+                                deletedAt: 1,
+                                createdAt: 1,
+                                updatedAt: 1,
+                                academicDistribution: 1,
+                            },
+                        },
+                        { $sort: { createdAt: -1 } },
+                        ...(hasPagination ? [{ $skip: skip }, { $limit: Number(limit) }] : []),
+                    ],
 
                     totalCount: [{ $count: 'count' }],
 
@@ -143,13 +525,11 @@ exports.getBooks = async (req, res) => {
                             $group: {
                                 _id: null,
                                 totalTitles: { $sum: 1 },
-
                                 activeLists: {
                                     $sum: {
                                         $cond: [{ $eq: ['$status', 'Active'] }, 1, 0],
                                     },
                                 },
-
                                 lowStock: {
                                     $sum: {
                                         $cond: [
@@ -161,7 +541,6 @@ exports.getBooks = async (req, res) => {
                                         ],
                                     },
                                 },
-
                                 outOfStock: {
                                     $sum: {
                                         $cond: [{ $eq: ['$stock', 0] }, 1, 0],
@@ -174,7 +553,7 @@ exports.getBooks = async (req, res) => {
             },
         ]);
 
-        const books = result[0].books;
+        const books = result[0].data;
         const total = result[0].totalCount[0]?.count || 0;
         const meta = result[0].meta[0] || {
             totalTitles: 0,
@@ -186,7 +565,6 @@ exports.getBooks = async (req, res) => {
         return res.status(status.OK).json({
             success: true,
             data: books,
-
             pagination: hasPagination
                 ? {
                       total,
@@ -194,7 +572,6 @@ exports.getBooks = async (req, res) => {
                       limit: Number(limit),
                   }
                 : null,
-
             meta,
         });
     } catch (error) {
@@ -344,7 +721,9 @@ exports.updateBook = async (req, res) => {
 
 exports.deleteBook = async (req, res) => {
     try {
-        const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, { deletedAt: new Date() }, { new: true });
+        const data = await Book.findOneAndDelete({
+            _id: req.params.id,
+        });
 
         if (!data) {
             return res.status(status.NotFound).json({
@@ -355,7 +734,7 @@ exports.deleteBook = async (req, res) => {
 
         return res.status(status.OK).json({
             success: true,
-            message: 'Book deleted successfully',
+            message: 'Book permanently deleted successfully',
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

@@ -43,7 +43,6 @@ exports.getPublishers = async (req, res) => {
 
         let matchFilter = { deletedAt: null };
 
-        
         if (search) {
             matchFilter.$or = [
                 { name: { $regex: search, $options: 'i' } },
@@ -57,12 +56,10 @@ exports.getPublishers = async (req, res) => {
                 $match: matchFilter,
             },
 
-            
             {
                 $facet: {
                     publishers: [{ $sort: { createdAt: -1 } }, { $skip: Number(skip) }, { $limit: Number(limit) }],
 
-                    
                     totalCount: [{ $count: 'count' }],
 
                     stats: [
@@ -184,11 +181,9 @@ exports.updatePublisher = async (req, res) => {
 
 exports.deletePublisher = async (req, res) => {
     try {
-        const publisher = await Publisher.findOneAndUpdate(
-            { _id: req.params.id, deletedAt: null },
-            { deletedAt: new Date() },
-            { new: true },
-        );
+        const publisher = await Publisher.findOneAndDelete({
+            _id: req.params.id,
+        });
 
         if (!publisher) {
             return res.status(status.NotFound).json({
@@ -199,7 +194,7 @@ exports.deletePublisher = async (req, res) => {
 
         return res.status(status.OK).json({
             success: true,
-            message: 'Publisher deleted successfully',
+            message: 'Publisher permanently deleted successfully',
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
