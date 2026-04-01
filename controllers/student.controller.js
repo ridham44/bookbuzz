@@ -434,7 +434,7 @@ exports.getStudentById = async (req, res) => {
 };
 exports.getStudents = async (req, res) => {
     try {
-        const { search, status: statusFilter, page = 1, limit = 10 } = req.query;
+        const { search, status: statusFilter, page, limit } = req.query;
 
         let filter = { deletedAt: null };
 
@@ -461,21 +461,51 @@ exports.getStudents = async (req, res) => {
             filter.status = statusFilter;
         }
 
-        const skip = (page - 1) * limit;
+        const totalStudents = await Student.countDocuments({ deletedAt: null });
+        const activeStudents = await Student.countDocuments({
+            deletedAt: null,
+            status: 'Active',
+        });
+        const inactiveStudents = await Student.countDocuments({
+            deletedAt: null,
+            status: 'Inactive',
+        });
 
-        const total = await Student.countDocuments(filter);
+        let query = Student.find(filter)
+            .select('fullName courseMajor currentSemester universityName collegeName city country  status')
+            .sort({ createdAt: -1 });
 
-        const students = await Student.find(filter)
-            .select('fullName courseMajor currentSemester universityName collegeName city country  status') 
-            .sort({ createdAt: -1 })
-            .skip(skip)
-            .limit(Number(limit));
+        let currentPage = null;
+        let currentLimit = null;
+        let filteredTotal = await Student.countDocuments(filter);
+
+        if (page && limit) {
+            const pageNumber = Number(page);
+            const limitNumber = Number(limit);
+            const skip = (pageNumber - 1) * limitNumber;
+
+            query = query.skip(skip).limit(limitNumber);
+            currentPage = pageNumber;
+            currentLimit = limitNumber;
+        }
+
+        const students = await query;
 
         return res.status(status.OK).json({
             success: true,
-            total,
-            page: Number(page),
-            limit: Number(limit),
+            meta: {
+                totalStudents,
+                activeStudents,
+                inactiveStudents,
+                filteredTotal,
+            },
+            ...(currentPage && currentLimit
+                ? {
+                      page: currentPage,
+                      limit: currentLimit,
+                      totalPages: Math.ceil(filteredTotal / currentLimit),
+                  }
+                : {}),
             data: students,
         });
     } catch (error) {
