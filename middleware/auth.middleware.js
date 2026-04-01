@@ -4,7 +4,12 @@ const status = require('../utils/statusCodes');
 
 module.exports = (req, res, next) => {
     try {
-        const token = req.headers.authorization?.split(' ')[1];
+        const authHeader = req.headers.authorization || req.headers.Authorization;
+        const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+        const rawAuthorizationToken = authHeader && !authHeader.startsWith('Bearer ') ? String(authHeader).trim() : null;
+        const fallbackToken = req.headers['x-access-token'] || req.headers['token'];
+
+        const token = bearerToken || rawAuthorizationToken || fallbackToken;
 
         if (!token) {
             return res.status(status.Unauthorized).json({
