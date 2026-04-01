@@ -361,7 +361,6 @@ exports.getPurchaseById = async (req, res) => {
                 orderDate: purchase.orderDate,
                 paymentStatus: purchase.paymentStatus,
                 status: purchase.status,
-                notes: purchase.notes,
 
                 bookSection: {
                     bookId: purchase.bookId,
@@ -387,7 +386,7 @@ exports.getPurchaseById = async (req, res) => {
                     studentName: student ? student.name : purchase.customerName,
                     email: student ? student.email || '' : '',
                     phone: student ? student.phone || student.mobile || '' : '',
-                    address: student ? student.address || '' : '',
+                    address: student ? student.permanentAddress || '' : '',
                 },
 
                 orderSummary: {
