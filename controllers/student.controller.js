@@ -126,17 +126,46 @@ exports.verifyRegisterOtp = async (req, res) => {
             });
         }
 
-        // ✅ ADD THIS BLOCK (missing in your code)
-        const existingStudent = await Student.findOne({
-            $or: [{ studentId: registrationData.studentId }, { email: registrationData.email }, { phone: registrationData.phone }],
-            deletedAt: null,
-        });
-
-        if (existingStudent) {
-            return res.status(status.Conflict).json({
-                success: false,
-                message: 'Student already exists',
+        if (registrationData.studentId) {
+            const existingByStudentId = await Student.findOne({
+                studentId: registrationData.studentId,
+                deletedAt: null,
             });
+
+            if (existingByStudentId) {
+                return res.status(status.Conflict).json({
+                    success: false,
+                    message: 'Student id already exists',
+                });
+            }
+        }
+
+        if (registrationData.email) {
+            const existingByEmail = await Student.findOne({
+                email: registrationData.email,
+                deletedAt: null,
+            });
+
+            if (existingByEmail) {
+                return res.status(status.Conflict).json({
+                    success: false,
+                    message: 'Email already exists',
+                });
+            }
+        }
+
+        if (registrationData.phone) {
+            const existingByPhone = await Student.findOne({
+                phone: registrationData.phone,
+                deletedAt: null,
+            });
+
+            if (existingByPhone) {
+                return res.status(status.Conflict).json({
+                    success: false,
+                    message: 'Phone already exists',
+                });
+            }
         }
 
         const student = await Student.create({
