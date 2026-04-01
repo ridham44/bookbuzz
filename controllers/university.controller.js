@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const University = require('../models/university.model');
 const College = require('../models/college.model');
 const Department = require('../models/department.model');
