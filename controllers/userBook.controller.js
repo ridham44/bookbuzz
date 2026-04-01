@@ -1,0 +1,220 @@
+const Book = require('../models/book.model');
+const Student = require('../models/student.model');
+const status = require('../utils/statusCodes');
+
+exports.getPublicBooks = async (req, res) => {
+    try {
+        const {
+            search,
+            bookType,
+            language,
+            publisherId,
+            branchId,
+            semester,
+            minPrice,
+            maxPrice,
+            page,
+            limit,
+        } = req.query;
+
+        const filter = {
+            deletedAt: null,
+            status: 'Active',
+        };
+
+        if (bookType) {
+            filter.bookType = bookType;
+        }
+
+        if (language) {
+            filter.language = { $regex: language, $options: 'i' };
+        }
+
+        if (publisherId) {
+            filter.publisherId = publisherId;
+        }
+
+        if (minPrice || maxPrice) {
+            filter.sellingPrice = {};
+            if (minPrice) filter.sellingPrice.$gte = Number(minPrice);
+            if (maxPrice) filter.sellingPrice.$lte = Number(maxPrice);
+        }
+
+        if (search) {
+            filter.$or = [
+                { title: { $regex: search, $options: 'i' } },
+                { author: { $regex: search, $options: 'i' } },
+                { publisherName: { $regex: search, $options: 'i' } },
+                { isbn: { $regex: search, $options: 'i' } },
+                { language: { $regex: search, $options: 'i' } },
+                { edition: { $regex: search, $options: 'i' } },
+            ];
+        }
+
+        if (branchId) {
+            filter.academicDistribution = {
+                $elemMatch: {
+                    branchId,
+                },
+            };
+        }
+
+        let books = await Book.find(filter).sort({ createdAt: -1 });
+
+        if (branchId && semester) {
+            const semesterNumber = Number(semester);
+
+            books = books.filter((book) =>
+                book.academicDistribution.some(
+                    (dist) =>
+                        String(dist.branchId) === String(branchId) &&
+                        (!dist.semesters || dist.semesters.length === 0 || dist.semesters.includes(semesterNumber)),
+                ),
+            );
+        }
+
+        const hasPagination = page && limit;
+
+        if (!hasPagination) {
+            return res.status(status.OK).json({
+                success: true,
+                data: books,
+                pagination: null,
+                total: books.length,
+            });
+        }
+
+        const pageNumber = Number(page);
+        const limitNumber = Number(limit);
+        const skip = (pageNumber - 1) * limitNumber;
+        const paginatedBooks = books.slice(skip, skip + limitNumber);
+
+        return res.status(status.OK).json({
+            success: true,
+            data: paginatedBooks,
+            pagination: {
+                total: books.length,
+                page: pageNumber,
+                limit: limitNumber,
+                totalPages: Math.ceil(books.length / limitNumber),
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getBooksForLoggedInStudent = async (req, res) => {
+    try {
+        const { search, bookType, language, minPrice, maxPrice, page, limit } = req.query;
+
+        const student = await Student.findOne({
+            _id: req.user.id,
+            deletedAt: null,
+        }).select('branchId currentSemester academicDetailsCompleted');
+
+        if (!student) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Student not found',
+            });
+        }
+
+        if (!student.academicDetailsCompleted || !student.branchId) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Please complete academic details first',
+            });
+        }
+
+        const filter = {
+            deletedAt: null,
+            status: 'Active',
+            academicDistribution: {
+                $elemMatch: {
+                    branchId: student.branchId,
+                },
+            },
+        };
+
+        if (bookType) {
+            filter.bookType = bookType;
+        }
+
+        if (language) {
+            filter.language = { $regex: language, $options: 'i' };
+        }
+
+        if (minPrice || maxPrice) {
+            filter.sellingPrice = {};
+            if (minPrice) filter.sellingPrice.$gte = Number(minPrice);
+            if (maxPrice) filter.sellingPrice.$lte = Number(maxPrice);
+        }
+
+        if (search) {
+            filter.$or = [
+                { title: { $regex: search, $options: 'i' } },
+                { author: { $regex: search, $options: 'i' } },
+                { publisherName: { $regex: search, $options: 'i' } },
+                { isbn: { $regex: search, $options: 'i' } },
+                { language: { $regex: search, $options: 'i' } },
+                { edition: { $regex: search, $options: 'i' } },
+            ];
+        }
+
+        let books = await Book.find(filter).sort({ createdAt: -1 });
+
+        if (student.currentSemester) {
+            books = books.filter((book) =>
+                book.academicDistribution.some(
+                    (dist) =>
+                        String(dist.branchId) === String(student.branchId) &&
+                        (!dist.semesters || dist.semesters.length === 0 || dist.semesters.includes(student.currentSemester)),
+                ),
+            );
+        }
+
+        const hasPagination = page && limit;
+
+        if (!hasPagination) {
+            return res.status(status.OK).json({
+                success: true,
+                data: books,
+                pagination: null,
+                total: books.length,
+                studentAcademicContext: {
+                    branchId: student.branchId,
+                    semester: student.currentSemester || null,
+                },
+            });
+        }
+
+        const pageNumber = Number(page);
+        const limitNumber = Number(limit);
+        const skip = (pageNumber - 1) * limitNumber;
+        const paginatedBooks = books.slice(skip, skip + limitNumber);
+
+        return res.status(status.OK).json({
+            success: true,
+            data: paginatedBooks,
+            pagination: {
+                total: books.length,
+                page: pageNumber,
+                limit: limitNumber,
+                totalPages: Math.ceil(books.length / limitNumber),
+            },
+            studentAcademicContext: {
+                branchId: student.branchId,
+                semester: student.currentSemester || null,
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
