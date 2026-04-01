@@ -644,6 +644,18 @@ exports.updateBook = async (req, res) => {
     try {
         const updateData = { ...req.body };
 
+        const existingBook = await Book.findOne({
+            _id: req.params.id,
+            deletedAt: null,
+        });
+
+        if (!existingBook) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Book not found',
+            });
+        }
+
         if (updateData.academicDistribution && typeof updateData.academicDistribution === 'string') {
             updateData.academicDistribution = JSON.parse(updateData.academicDistribution);
         }
@@ -693,13 +705,15 @@ exports.updateBook = async (req, res) => {
         }
 
         if (updateData.isbn) {
-            const existing = await Book.findOne({
+            updateData.isbn = updateData.isbn.trim();
+
+            const duplicateBook = await Book.findOne({
                 isbn: updateData.isbn,
-                _id: { $ne: req.params.id },
                 deletedAt: null,
+                _id: { $ne: existingBook._id },
             });
 
-            if (existing) {
+            if (duplicateBook) {
                 return res.status(status.Conflict).json({
                     success: false,
                     message: 'Book with this ISBN already exists',
@@ -712,13 +726,6 @@ exports.updateBook = async (req, res) => {
         }
 
         const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { new: true });
-
-        if (!data) {
-            return res.status(status.NotFound).json({
-                success: false,
-                message: 'Book not found',
-            });
-        }
 
         return res.status(status.OK).json({
             success: true,

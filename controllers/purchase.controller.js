@@ -6,7 +6,7 @@ const Book = require('../models/book.model');
 const Publisher = require('../models/publisher.model');
 const Student = require('../models/student.model');
 const status = require('../utils/statusCodes');
-const { createPurchaseValidation, updatePurchaseValidation } = require('../validations/purchase.validation');
+const { createPurchaseValidation, updatePurchaseValidation } = require('../validation/purchase.validation');
 
 const generatePurchaseOrderId = async () => {
     const count = await Purchase.countDocuments();
@@ -17,17 +17,9 @@ const generatePurchaseOrderId = async () => {
 
 exports.createPurchase = async (req, res) => {
     try {
-        const validationMessage = createPurchaseValidation(req.body);
-
-        if (validationMessage) {
-            return res.status(status.BadRequest).json({
-                success: false,
-                message: validationMessage,
-            });
-        }
+        const { bookId, bookTitle, publisherId, publisherName, quantity, totalAmount, notes } = req.body;
 
         const customerId = req.user.id;
-        const { bookId, quantity, pricePerBook, notes } = req.body;
 
         const student = await Student.findOne({
             _id: customerId,
@@ -53,42 +45,52 @@ exports.createPurchase = async (req, res) => {
             });
         }
 
-        const publisher = await Publisher.findOne({
-            _id: book.publisherId,
-            deletedAt: null,
-        });
+        const finalQuantity = Number(quantity);
+        const finalTotalAmount = Number(totalAmount);
 
-        if (!publisher) {
-            return res.status(status.NotFound).json({
+        if (!finalQuantity || finalQuantity <= 0) {
+            return res.status(status.BadRequest).json({
                 success: false,
-                message: 'Publisher not found',
+                message: 'Quantity must be greater than 0',
             });
         }
 
-        const finalQuantity = Number(quantity);
-        const finalPricePerBook = Number(pricePerBook);
-        const totalAmount = finalQuantity * finalPricePerBook;
+        if (!finalTotalAmount || finalTotalAmount <= 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Total amount must be greater than 0',
+            });
+        }
+
+        const pricePerBook = finalTotalAmount / finalQuantity;
         const purchaseOrderId = await generatePurchaseOrderId();
 
         const data = await Purchase.create({
             purchaseOrderId,
+
             customerId: student._id,
-            customerName: student.name,
-            bookId: book._id,
-            bookTitle: book.title,
+            customerName: student.fullName,
+
+            bookId,
+            bookTitle: book.title || bookTitle,
+
             authorName: book.author || '',
             isbnNo: book.isbn || '',
-            category: book.category || '',
+            category: book.bookType || '',
             edition: book.edition || '',
             language: book.language || '',
             stock: book.stock || 0,
-            publisherId: publisher._id,
-            publisherName: publisher.name,
+
+            publisherId,
+            publisherName: book.publisherName || publisherName,
+
             quantity: finalQuantity,
-            pricePerBook: finalPricePerBook,
-            totalAmount,
+            pricePerBook,
+            totalAmount: finalTotalAmount,
+
             paymentStatus: 'Unpaid',
             status: 'Pending Shipment',
+
             orderDate: new Date(),
             notes: notes || '',
         });
@@ -96,7 +98,7 @@ exports.createPurchase = async (req, res) => {
         await PurchasePayment.create({
             purchaseId: data._id,
             amountPaid: 0,
-            paymentMethod: 'UPI',
+            paymentMethod: null,
             transactionId: '',
             paymentDate: null,
             paymentStatus: 'Pending',
@@ -114,7 +116,6 @@ exports.createPurchase = async (req, res) => {
         });
     }
 };
-
 exports.updatePurchase = async (req, res) => {
     try {
         const validationMessage = updatePurchaseValidation(req.body);
