@@ -19,7 +19,8 @@ module.exports = (req, res, next) => {
         req.user = {
             id: decoded.id,
             name: decoded.name,
-            role: decoded.role,
+            email: decoded.email,
+            //role: decoded.role,
         };
 
         next();

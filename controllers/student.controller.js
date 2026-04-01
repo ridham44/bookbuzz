@@ -5,55 +5,12 @@ const College = require('../models/college.model');
 const Department = require('../models/department.model');
 const Branch = require('../models/branch.model');
 const status = require('../utils/statusCodes');
-
-exports.registerStudent = async (req, res) => {
+const StudentOtp = require('../models/otp.model');
+const jwt = require('jsonwebtoken');
+const { sendOtp, resendOtp, verifyOtp, generateToken } = require('./otp.controller');
+exports.sendRegisterOtp = async (req, res) => {
     try {
-        const validationMessage = registerStudentValidation(req.body);
-
-        if (validationMessage) {
-            return res.status(status.BadRequest).json({
-                success: false,
-                message: validationMessage,
-            });
-        }
-
-        const {
-            studentId,
-            fullName,
-            email,
-            password,
-            phone,
-            dateOfBirth,
-            gender,
-            city,
-            state,
-            country,
-            pincode,
-            permanentAddress,
-            universityId,
-            collegeId,
-            departmentId,
-            branchId,
-            courseMajor,
-            facultyAdvisor,
-            enrollmentDate,
-            currentSemester,
-            completedCredits,
-            totalCredits,
-            status: studentStatus,
-        } = req.body;
-
-        const existingStudentId = await Student.findOne({
-            studentId,
-            deletedAt: null,
-        });
-
-        if (existingStudentId) {
-            return res.status(status.Conflict).json({
-                success: false,
-                message: 'Student id already exists',
-            });
-        }
+        const { fullName, email, phone, dateOfBirth, gender, city, state, country, pincode, permanentAddress } = req.body;
 
         const existingEmail = await Student.findOne({
             email: email.toLowerCase(),
@@ -64,6 +21,169 @@ exports.registerStudent = async (req, res) => {
             return res.status(status.Conflict).json({
                 success: false,
                 message: 'Email already exists',
+            });
+        }
+
+        const existingPhone = await Student.findOne({
+            phone,
+            deletedAt: null,
+        });
+
+        if (existingPhone) {
+            return res.status(status.Conflict).json({
+                success: false,
+                message: 'Phone already exists',
+            });
+        }
+
+        let profileImage = null;
+
+        if (req.file) {
+            profileImage = req.file ? `/${req.file.filename}` : null;
+        }
+
+        const registrationData = {
+            fullName,
+            email: email.toLowerCase(),
+            phone,
+            dateOfBirth,
+            gender,
+            city,
+            state,
+            country: country || 'India',
+            pincode,
+            permanentAddress,
+            profileImage,
+        };
+
+        const result = await sendOtp(phone, 'register', registrationData);
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'OTP sent successfully',
+            data: {
+                phone,
+                otp: result.otp, // remove in production
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.resendRegisterOtp = async (req, res) => {
+    try {
+        const { phone } = req.body;
+
+        if (!phone) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Phone is required',
+            });
+        }
+
+        const result = await resendOtp(phone, 'register');
+
+        if (!result.success) {
+            return res.status(status.BadRequest).json(result);
+        }
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'OTP resent successfully',
+            data: {
+                phone,
+                otp: result.otp, // remove in production
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.verifyRegisterOtp = async (req, res) => {
+    try {
+        const { phone, otp } = req.body;
+
+        const result = await verifyOtp(phone, otp, 'register');
+
+        if (!result.success) {
+            return res.status(status.BadRequest).json(result);
+        }
+
+        const registrationData = result.registrationData;
+
+        if (!registrationData) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Registration data not found',
+            });
+        }
+
+        // ✅ ADD THIS BLOCK (missing in your code)
+        const existingStudent = await Student.findOne({
+            $or: [{ studentId: registrationData.studentId }, { email: registrationData.email }, { phone: registrationData.phone }],
+            deletedAt: null,
+        });
+
+        if (existingStudent) {
+            return res.status(status.Conflict).json({
+                success: false,
+                message: 'Student already exists',
+            });
+        }
+
+        const student = await Student.create({
+            ...registrationData,
+            isPhoneVerified: true,
+            academicDetailsCompleted: false,
+            status: 'Active',
+        });
+
+        return res.status(status.CREATED).json({
+            success: true,
+            message: 'Student registered successfully',
+            data: student,
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+exports.addAcademicDetails = async (req, res) => {
+    try {
+        const studentId = req.user.id;
+
+        const {
+            universityId,
+            collegeId,
+            departmentId,
+            branchId,
+            courseMajor,
+            facultyAdvisor,
+            enrollmentDate,
+            currentSemester,
+            completedCredits,
+            totalCredits,
+        } = req.body;
+
+        const student = await Student.findOne({
+            _id: studentId,
+            deletedAt: null,
+        });
+
+        if (!student) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Student not found',
             });
         }
 
@@ -118,59 +238,32 @@ exports.registerStudent = async (req, res) => {
             });
         }
 
-        let profileImage = null;
+        student.universityId = universityId;
+        student.universityName = university.name;
+        student.collegeId = collegeId;
+        student.collegeName = college.name;
+        student.collegeCode = college.code || null;
+        student.departmentId = departmentId;
+        student.departmentName = department.name;
+        student.branchId = branchId;
+        student.branchName = branch.name;
+        student.branchCode = branch.code || null;
+        student.courseMajor = courseMajor || null;
+        student.facultyAdvisor = facultyAdvisor || null;
+        student.enrollmentDate = enrollmentDate;
+        student.currentSemester = currentSemester;
+        student.completedCredits = completedCredits || 0;
+        student.totalCredits = totalCredits || 0;
+        student.academicDetailsCompleted = true;
 
-        if (req.file) {
-            profileImage = `/uploads/students/${req.file.filename}`;
-        }
-        const hashedPassword = await bcrypt.hash(password, 10);
+        await student.save();
 
-        const student = await Student.create({
-            studentId,
-            fullName,
-            email: email.toLowerCase(),
-            phone,
-            password: hashedPassword,
-            dateOfBirth,
-            gender,
-            city,
-            state,
-            country: country || 'India',
-            pincode,
-            permanentAddress,
-            profileImage,
-            universityId,
-            universityName: university.name,
-            collegeId,
-            collegeName: college.name,
-            collegeCode: college.code || null,
-            departmentId,
-            departmentName: department.name,
-            branchId,
-            branchName: branch.name,
-            branchCode: branch.code || null,
-            courseMajor,
-            facultyAdvisor,
-            enrollmentDate,
-            currentSemester,
-            completedCredits: completedCredits || 0,
-            totalCredits: totalCredits || 0,
-            status: studentStatus || 'Active',
-        });
-
-        return res.status(status.CREATED).json({
+        return res.status(status.OK).json({
             success: true,
-            message: 'Student registered successfully',
+            message: 'Academic details added successfully',
             data: student,
         });
     } catch (error) {
-        if (error instanceof mongoose.Error.ValidationError) {
-            return res.status(status.BadRequest).json({
-                success: false,
-                message: error.message,
-            });
-        }
-
         return res.status(status.InternalServerError).json({
             success: false,
             message: error.message,
@@ -178,12 +271,12 @@ exports.registerStudent = async (req, res) => {
     }
 };
 
-exports.loginStudent = async (req, res) => {
+exports.sendLoginOtp = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { phone } = req.body;
 
         const student = await Student.findOne({
-            email: email.toLowerCase(),
+            phone,
             deletedAt: null,
         });
 
@@ -194,54 +287,85 @@ exports.loginStudent = async (req, res) => {
             });
         }
 
-        if (student.status !== 'Active') {
-            return res.status(status.Forbidden).json({
-                success: false,
-                message: 'Student account is inactive',
-            });
-        }
-
-        const isPasswordMatch = await bcrypt.compare(password, student.password);
-
-        if (!isPasswordMatch) {
-            return res.status(status.BadRequest).json({
-                success: false,
-                message: 'Invalid password',
-            });
-        }
-
-        const token = jwt.sign(
-            {
-                id: student._id,
-                email: student.email,
-                role: 'student',
-            },
-            process.env.JWT_SECRET,
-            { expiresIn: '7d' },
-        );
+        const result = await sendOtp(phone, 'login');
 
         return res.status(status.OK).json({
             success: true,
-            message: 'Student login successfully',
-            token,
+            message: 'Login OTP sent successfully',
             data: {
-                id: student._id,
-                studentId: student.studentId,
-                fullName: student.fullName,
-                email: student.email,
-                phone: student.phone,
-                profileImage: student.profileImage,
-                universityId: student.universityId,
-                universityName: student.universityName,
-                collegeId: student.collegeId,
-                collegeName: student.collegeName,
-                departmentId: student.departmentId,
-                departmentName: student.departmentName,
-                branchId: student.branchId,
-                branchName: student.branchName,
-                currentSemester: student.currentSemester,
-                status: student.status,
+                phone,
+                otp: result.otp, // remove in production
             },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+exports.resendLoginOtp = async (req, res) => {
+    try {
+        const { phone } = req.body;
+
+        const result = await resendOtp(phone, 'login');
+
+        if (!result.success) {
+            return res.status(status.BadRequest).json(result);
+        }
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'OTP resent successfully',
+            data: {
+                phone,
+                otp: result.otp, // remove in production
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.verifyLoginOtp = async (req, res) => {
+    try {
+        const { phone, otp } = req.body;
+
+        const result = await verifyOtp(phone, otp, 'login');
+
+        if (!result.success) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: result.message,
+            });
+        }
+
+        const student = await Student.findOne({
+            phone,
+            deletedAt: null,
+        });
+
+        if (!student) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Student not found',
+            });
+        }
+
+        const token = generateToken({
+            id: student._id,
+            phone: student.phone,
+            role: 'student',
+        });
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Login successful',
+            token,
+            data: student,
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
@@ -294,7 +418,6 @@ exports.getStudentById = async (req, res) => {
                 totalCredits: student.totalCredits,
                 creditSummary: `${student.completedCredits || 0} / ${student.totalCredits || 0}`,
                 status: student.status,
-                studentId: student.studentId,
             },
         };
 
@@ -320,7 +443,6 @@ exports.getStudents = async (req, res) => {
                 { fullName: { $regex: search, $options: 'i' } },
                 { email: { $regex: search, $options: 'i' } },
                 { phone: { $regex: search, $options: 'i' } },
-                { studentId: { $regex: search, $options: 'i' } },
                 { universityName: { $regex: search, $options: 'i' } },
                 { collegeName: { $regex: search, $options: 'i' } },
                 { departmentName: { $regex: search, $options: 'i' } },
@@ -343,7 +465,11 @@ exports.getStudents = async (req, res) => {
 
         const total = await Student.countDocuments(filter);
 
-        const students = await Student.find(filter).sort({ createdAt: -1 }).skip(skip).limit(Number(limit));
+        const students = await Student.find(filter)
+            .select('fullName courseMajor currentSemester universityName collegeName city country  status') 
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(Number(limit));
 
         return res.status(status.OK).json({
             success: true,

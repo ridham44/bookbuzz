@@ -63,7 +63,7 @@ exports.createBook = async (req, res) => {
         let coverImage = null;
 
         if (req.file) {
-            coverImage = `/uploads/books/${req.file.filename}`;
+            coverImage = `${req.file.filename}`;
         }
 
         const book = await Book.create({
@@ -793,7 +793,6 @@ exports.getHierarchyAdvanced = async (req, res) => {
                         deletedAt: null,
                     });
 
-                    // ✅ FIXED BRANCH FILTER
                     const branchData = branches
                         .filter((b) => {
                             // ❗ skip invalid data
@@ -812,7 +811,6 @@ exports.getHierarchyAdvanced = async (req, res) => {
                             semesters: Array.from({ length: b.duration }, (_, i) => i + 1),
                         }));
 
-                    // ✅ ONLY PUSH IF VALID BRANCH EXISTS
                     if (branchData.length) {
                         deptData.push({
                             departmentId: dep._id,
@@ -822,7 +820,6 @@ exports.getHierarchyAdvanced = async (req, res) => {
                     }
                 }
 
-                // ✅ ONLY PUSH IF VALID DEPARTMENT EXISTS
                 if (deptData.length) {
                     collegeData.push({
                         collegeId: col._id,
@@ -832,7 +829,6 @@ exports.getHierarchyAdvanced = async (req, res) => {
                 }
             }
 
-            // ✅ ONLY PUSH IF VALID COLLEGE EXISTS
             if (collegeData.length) {
                 result.push({
                     universityId: uni._id,

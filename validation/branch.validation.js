@@ -63,7 +63,7 @@ exports.validateCreateBranch = (req, res, next) => {
             });
         }
 
-        if (isNaN(duration) || Number(duration) < 1 || Number(duration) > 8) {
+        if (isNaN(duration) || Number(duration) < 1 || Number(duration) > 11) {
             return res.status(status.BadRequest).json({
                 success: false,
                 message: 'Duration must be between 1 and 8',
@@ -118,7 +118,7 @@ exports.validateUpdateBranch = (req, res, next) => {
         //     });
         // }
 
-        if (duration !== undefined && (isNaN(duration) || Number(duration) < 1 || Number(duration) > 8)) {
+        if (duration !== undefined && (isNaN(duration) || Number(duration) < 1 || Number(duration) > 11)) {
             return res.status(status.BadRequest).json({
                 success: false,
                 message: 'Duration must be between 1 and 8',

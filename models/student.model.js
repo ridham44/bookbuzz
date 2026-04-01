@@ -15,9 +15,14 @@ const studentSchema = new mongoose.Schema(
             lowercase: true,
             unique: true,
         },
-        password: {
-            type: String,
-            required: true,
+
+        isPhoneVerified: {
+            type: Boolean,
+            default: false,
+        },
+        academicDetailsCompleted: {
+            type: Boolean,
+            default: false,
         },
 
         phone: {
@@ -71,7 +76,6 @@ const studentSchema = new mongoose.Schema(
         universityId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'University',
-            required: true,
         },
 
         universityName: {
@@ -82,7 +86,6 @@ const studentSchema = new mongoose.Schema(
         collegeId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'College',
-            required: true,
         },
 
         collegeName: {
@@ -93,7 +96,6 @@ const studentSchema = new mongoose.Schema(
         departmentId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Department',
-            required: true,
         },
 
         departmentName: {
@@ -104,7 +106,6 @@ const studentSchema = new mongoose.Schema(
         branchId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Branch',
-            required: true,
         },
 
         branchName: {

@@ -28,7 +28,7 @@ const branchSchema = new mongoose.Schema(
         duration: {
             type: Number,
             min: 1,
-            max: 8,
+            max: 11,
             required: true,
         },
 
