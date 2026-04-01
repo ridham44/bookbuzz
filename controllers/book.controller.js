@@ -760,16 +760,30 @@ exports.deleteBook = async (req, res) => {
 
 exports.getHierarchyAdvanced = async (req, res) => {
     try {
-        const { search, page = 1, limit = 2, semester } = req.query;
+        const { search, page, limit, semester } = req.query;
 
-        const skip = (page - 1) * limit;
         const regex = search ? new RegExp(search, 'i') : null;
         const sem = semester ? Number(semester) : null;
 
         let result = [];
         const total = await University.countDocuments({ deletedAt: null });
 
-        const universities = await University.find({ deletedAt: null }).sort({ createdAt: -1 }).skip(Number(skip)).limit(Number(limit));
+        let universityQuery = University.find({ deletedAt: null }).sort({ createdAt: -1 });
+
+        let currentPage = null;
+        let currentLimit = null;
+
+        if (page && limit) {
+            const pageNumber = Number(page);
+            const limitNumber = Number(limit);
+            const skip = (pageNumber - 1) * limitNumber;
+
+            universityQuery = universityQuery.skip(skip).limit(limitNumber);
+            currentPage = pageNumber;
+            currentLimit = limitNumber;
+        }
+
+        const universities = await universityQuery;
 
         for (let uni of universities) {
             const colleges = await College.find({
@@ -795,7 +809,6 @@ exports.getHierarchyAdvanced = async (req, res) => {
 
                     const branchData = branches
                         .filter((b) => {
-                            // ❗ skip invalid data
                             if (!b.duration) return false;
 
                             const matchSem = !sem || b.duration >= sem;
@@ -841,11 +854,16 @@ exports.getHierarchyAdvanced = async (req, res) => {
         return res.status(status.OK).json({
             success: true,
             data: result,
-            pagination: {
-                total,
-                page: Number(page),
-                limit: Number(limit),
-            },
+            ...(currentPage && currentLimit
+                ? {
+                      pagination: {
+                          total,
+                          page: currentPage,
+                          limit: currentLimit,
+                          totalPages: Math.ceil(total / currentLimit),
+                      },
+                  }
+                : {}),
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
