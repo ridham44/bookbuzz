@@ -350,11 +350,18 @@ exports.updateDepartment = async (req, res) => {
 
 exports.deleteDepartment = async (req, res) => {
     try {
-        const department = await Department.findOneAndUpdate(
-            { _id: req.params.id, deletedAt: null },
-            { $set: { deletedAt: new Date() } },
-            { new: true },
-        );
+        const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid department id',
+            });
+        }
+
+        const department = await Department.findOneAndDelete({
+            _id: id,
+        });
 
         if (!department) {
             return res.status(status.NotFound).json({
@@ -363,11 +370,16 @@ exports.deleteDepartment = async (req, res) => {
             });
         }
 
-        await Branch.updateMany({ departmentId: req.params.id, deletedAt: null }, { $set: { deletedAt: new Date() } });
+        const deletedBranches = await Branch.deleteMany({
+            departmentId: id,
+        });
 
         return res.status(status.OK).json({
             success: true,
-            message: 'Department and related branches deleted successfully',
+            message: 'Department and related branches permanently deleted',
+            data: {
+                branchesDeleted: deletedBranches.deletedCount,
+            },
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

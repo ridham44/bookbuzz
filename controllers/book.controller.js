@@ -4,24 +4,15 @@ const College = require('../models/college.model');
 const Department = require('../models/department.model');
 const Branch = require('../models/branch.model');
 const status = require('../utils/statusCodes');
+const fs = require('fs');
+const path = require('path');
 
 exports.createBook = async (req, res) => {
     try {
-        const {
-            title,
-            author,
-            publisherId,
-            publisherName,
-            isbn,
-            bookType,
-            language,
-            edition,
-            originalPrice,
-            sellingPrice,
-            stock,
-            coverImage,
-            academicDistribution,
-        } = req.body;
+        const { title, author, publisherId, publisherName, isbn, bookType, language, edition, originalPrice, sellingPrice, stock } =
+            req.body;
+
+        let academicDistribution = req.body.academicDistribution;
 
         if (isbn) {
             const existing = await Book.findOne({ isbn, deletedAt: null });
@@ -33,33 +24,46 @@ exports.createBook = async (req, res) => {
             }
         }
 
+        if (academicDistribution && typeof academicDistribution === 'string') {
+            academicDistribution = JSON.parse(academicDistribution);
+        }
+
         const processedDistribution = [];
 
-        for (let item of academicDistribution) {
-            const branch = await Branch.findById(item.branchId);
-            if (!branch) {
-                return res.status(status.BadRequest).json({
-                    success: false,
-                    message: 'Invalid branchId',
-                });
-            }
+        if (academicDistribution && Array.isArray(academicDistribution)) {
+            for (const item of academicDistribution) {
+                const branch = await Branch.findById(item.branchId);
 
-            if (item.semesters) {
-                const invalidSem = item.semesters.some((sem) => sem > branch.duration);
-
-                if (invalidSem) {
+                if (!branch) {
                     return res.status(status.BadRequest).json({
                         success: false,
-                        message: `Semester exceeds branch duration (${branch.duration})`,
+                        message: 'Invalid branchId',
                     });
                 }
-            }
 
-            processedDistribution.push({
-                branchId: branch._id,
-                branchName: branch.name,
-                semesters: item.semesters || [],
-            });
+                if (item.semesters && item.semesters.length > 0) {
+                    const invalidSem = item.semesters.some((sem) => sem > branch.duration || sem < 1);
+
+                    if (invalidSem) {
+                        return res.status(status.BadRequest).json({
+                            success: false,
+                            message: `Semester exceeds branch duration (${branch.duration})`,
+                        });
+                    }
+                }
+
+                processedDistribution.push({
+                    branchId: branch._id,
+                    branchName: branch.name,
+                    semesters: item.semesters || [],
+                });
+            }
+        }
+
+        let coverImage = null;
+
+        if (req.file) {
+            coverImage = `/uploads/books/${req.file.filename}`;
         }
 
         const book = await Book.create({
@@ -78,7 +82,7 @@ exports.createBook = async (req, res) => {
             academicDistribution: processedDistribution,
         });
 
-        return res.status(status.OK).json({
+        return res.status(status.CREATED).json({
             success: true,
             message: 'Book created successfully',
             data: book,
@@ -640,20 +644,26 @@ exports.updateBook = async (req, res) => {
     try {
         const updateData = { ...req.body };
 
+        if (updateData.academicDistribution && typeof updateData.academicDistribution === 'string') {
+            updateData.academicDistribution = JSON.parse(updateData.academicDistribution);
+        }
+
         if (updateData.academicDistribution) {
             const processedDistribution = [];
             const branchSet = new Set();
 
-            for (let item of updateData.academicDistribution) {
+            for (const item of updateData.academicDistribution) {
                 if (branchSet.has(item.branchId.toString())) {
                     return res.status(status.BadRequest).json({
                         success: false,
                         message: 'Duplicate branchId in academicDistribution',
                     });
                 }
+
                 branchSet.add(item.branchId.toString());
 
                 const branch = await Branch.findById(item.branchId);
+
                 if (!branch) {
                     return res.status(status.BadRequest).json({
                         success: false,
@@ -661,8 +671,8 @@ exports.updateBook = async (req, res) => {
                     });
                 }
 
-                if (item.semesters) {
-                    const invalidSem = item.semesters.some((sem) => sem > branch.duration);
+                if (item.semesters && item.semesters.length > 0) {
+                    const invalidSem = item.semesters.some((sem) => sem > branch.duration || sem < 1);
 
                     if (invalidSem) {
                         return res.status(status.BadRequest).json({
@@ -695,6 +705,10 @@ exports.updateBook = async (req, res) => {
                     message: 'Book with this ISBN already exists',
                 });
             }
+        }
+
+        if (req.file) {
+            updateData.coverImage = `/uploads/books/${req.file.filename}`;
         }
 
         const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { new: true });

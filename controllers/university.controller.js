@@ -209,13 +209,17 @@ exports.updateUniversity = async (req, res) => {
 exports.deleteUniversity = async (req, res) => {
     try {
         const universityId = req.params.id;
-        const deletedAt = new Date();
 
-        const university = await University.findOneAndUpdate(
-            { _id: universityId, deletedAt: null },
-            { $set: { deletedAt } },
-            { new: true },
-        );
+        if (!mongoose.Types.ObjectId.isValid(universityId)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid university id',
+            });
+        }
+
+        const university = await University.findOneAndDelete({
+            _id: universityId,
+        });
 
         if (!university) {
             return res.status(status.NotFound).json({
@@ -224,29 +228,46 @@ exports.deleteUniversity = async (req, res) => {
             });
         }
 
-        const colleges = await College.find({
-            universityId,
-            deletedAt: null,
-        }).select('_id');
-
+        const colleges = await College.find({ universityId }).select('_id');
         const collegeIds = colleges.map((college) => college._id);
 
-        await College.updateMany({ universityId, deletedAt: null }, { $set: { deletedAt } });
+        let departmentsDeletedCount = 0;
+        let branchesDeletedCount = 0;
+        let collegesDeletedCount = 0;
 
-        const departments = await Department.find({
-            collegeId: { $in: collegeIds },
-            deletedAt: null,
-        }).select('_id');
+        if (collegeIds.length > 0) {
+            const departments = await Department.find({
+                collegeId: { $in: collegeIds },
+            }).select('_id');
 
-        const departmentIds = departments.map((department) => department._id);
+            const departmentIds = departments.map((department) => department._id);
 
-        await Department.updateMany({ collegeId: { $in: collegeIds }, deletedAt: null }, { $set: { deletedAt } });
+            const deletedColleges = await College.deleteMany({
+                universityId,
+            });
+            collegesDeletedCount = deletedColleges.deletedCount;
 
-        await Branch.updateMany({ departmentId: { $in: departmentIds }, deletedAt: null }, { $set: { deletedAt } });
+            const deletedDepartments = await Department.deleteMany({
+                collegeId: { $in: collegeIds },
+            });
+            departmentsDeletedCount = deletedDepartments.deletedCount;
+
+            if (departmentIds.length > 0) {
+                const deletedBranches = await Branch.deleteMany({
+                    departmentId: { $in: departmentIds },
+                });
+                branchesDeletedCount = deletedBranches.deletedCount;
+            }
+        }
 
         return res.status(status.OK).json({
             success: true,
-            message: 'University deleted successfully with all related data',
+            message: 'University and all related data permanently deleted successfully',
+            data: {
+                collegesDeleted: collegesDeletedCount,
+                departmentsDeleted: departmentsDeletedCount,
+                branchesDeleted: branchesDeletedCount,
+            },
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

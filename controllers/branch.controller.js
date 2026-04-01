@@ -370,7 +370,9 @@ exports.updateBranch = async (req, res) => {
 
 exports.deleteBranch = async (req, res) => {
     try {
-        const branch = await Branch.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, { deletedAt: new Date() }, { new: true });
+        const branch = await Branch.findOneAndDelete({
+            _id: req.params.id,
+        });
 
         if (!branch) {
             return res.status(status.NotFound).json({
@@ -381,7 +383,7 @@ exports.deleteBranch = async (req, res) => {
 
         return res.status(status.OK).json({
             success: true,
-            message: 'Branch deleted successfully',
+            message: 'Branch permanently deleted successfully',
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

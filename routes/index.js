@@ -8,5 +8,6 @@ router.use('/universities', require('./university.route'));
 router.use('/colleges', require('./college.routes'));
 router.use('/departments', require('./department.routes'));
 router.use('/branches', require('./branch.routes'));
+router.use('/students', require('./student.routes'));
 
 module.exports = router;
