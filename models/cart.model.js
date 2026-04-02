@@ -2,6 +2,11 @@ const mongoose = require('mongoose');
 
 const cartItemSchema = new mongoose.Schema(
     {
+        itemType: {
+            type: String,
+            enum: ['buy', 'sell'],
+            default: 'buy',
+        },
         bookId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Book',
@@ -14,6 +19,10 @@ const cartItemSchema = new mongoose.Schema(
             default: 1,
         },
         priceSnapshot: {
+            type: Number,
+            default: 0,
+        },
+        buybackPercentageSnapshot: {
             type: Number,
             default: 0,
         },

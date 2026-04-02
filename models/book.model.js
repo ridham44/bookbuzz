@@ -39,6 +39,18 @@ const bookSchema = new mongoose.Schema(
         originalPrice: Number,
         sellingPrice: Number,
 
+        buybackPercentage: {
+            type: Number,
+            min: 0,
+            max: 100,
+            default: 0,
+        },
+
+        tradeInEnabled: {
+            type: Boolean,
+            default: false,
+        },
+
         stock: {
             type: Number,
             default: 0,
