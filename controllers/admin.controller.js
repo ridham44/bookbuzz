@@ -3,6 +3,8 @@ const Admin = require('../models/admin.model');
 const { generateToken } = require('../utils/jwt');
 const status = require('../utils/statusCodes');
 const LogLogin = require('../models/session.model');
+const mongoose = require('mongoose');
+
 
 exports.register = async (req, res) => {
     try {
@@ -97,15 +99,15 @@ exports.login = async (req, res) => {
         });
     }
 };
+
 exports.logout = async (req, res) => {
     try {
-        const token = req.token;
-
         const logLogin = await LogLogin.findOne({
-            userId: req.user.id,
-            token,
+            userId: new mongoose.Types.ObjectId(req.user.id),
             isLogin: true,
         }).sort({ createdAt: -1 });
+
+        console.log('Logout logLogin:', logLogin);
 
         if (!logLogin) {
             return res.status(status.NotFound).json({
