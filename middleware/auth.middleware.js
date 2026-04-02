@@ -30,13 +30,11 @@ module.exports = async (req, res, next) => {
             });
         }
 
-        const filter = {
+        const logLogin = await LogLogin.findOne({
             userId: new mongoose.Types.ObjectId(decoded.id),
             token,
             isLogin: true,
-        };
-
-        const logLogin = await LogLogin.findOne(filter).sort({ createdAt: -1 });
+        }).sort({ createdAt: -1 });
 
         if (!logLogin) {
             return res.status(status.Unauthorized).json({
@@ -44,7 +42,7 @@ module.exports = async (req, res, next) => {
                 message: 'Unauthorized: Session expired or already logged out',
             });
         }
-        console.log('devoceid token:', logLogin.deviceId, 'request deviceid:', deviceId);
+
         if (logLogin.deviceId) {
             if (!deviceId) {
                 return res.status(status.Unauthorized).json({
@@ -57,6 +55,20 @@ module.exports = async (req, res, next) => {
                 return res.status(status.Unauthorized).json({
                     success: false,
                     message: 'Unauthorized: This token is not allowed on this device',
+                });
+            }
+        }
+
+        const requestIp = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket?.remoteAddress || req.ip || null;
+
+        console.log('Saved IP:', logLogin.ipAddress);
+        console.log('Request IP:', requestIp);
+
+        if (logLogin.ipAddress && requestIp) {
+            if (logLogin.ipAddress !== requestIp) {
+                return res.status(status.Unauthorized).json({
+                    success: false,
+                    message: 'Unauthorized: IP address mismatch',
                 });
             }
         }

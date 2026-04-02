@@ -78,11 +78,6 @@ exports.login = async (req, res) => {
         const forwardedFor = req.headers['x-forwarded-for'];
         const realIp = forwardedFor ? forwardedFor.split(',')[0].trim() : req.socket?.remoteAddress || req.ip;
 
-        console.log('req.ip:', req.ip, realIp);
-        console.log('remoteAddress:', req.socket?.remoteAddress);
-        console.log('x-forwarded-for:', req.headers['x-forwarded-for']);
-        console.log('user-agent:', req.headers['user-agent']);
-
         await LogLogin.create({
             userId: admin._id,
             isAdmin,
@@ -113,8 +108,6 @@ exports.logout = async (req, res) => {
             userId: new mongoose.Types.ObjectId(req.user.id),
             isLogin: true,
         }).sort({ createdAt: -1 });
-
-        console.log('Logout logLogin:', logLogin);
 
         if (!logLogin) {
             return res.status(status.NotFound).json({
