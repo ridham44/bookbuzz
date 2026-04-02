@@ -416,7 +416,10 @@ exports.getStudentById = async (req, res) => {
                 message: 'Student not found',
             });
         }
-
+        const getImageUrl = (req, folder, fileName) => {
+            if (!fileName) return null;
+            return `${req.protocol}://${req.get('host')}/${folder}/${fileName}`;
+        };
         const data = {
             personalInformation: {
                 fullLegalName: student.fullName,
@@ -429,7 +432,7 @@ exports.getStudentById = async (req, res) => {
                 country: student.country,
                 pincode: student.pincode,
                 permanentAddress: student.permanentAddress,
-                profileImage: student.profileImage,
+                profileImage: getImageUrl(req, 'profile-images', student.profileImage),
             },
             academicProfile: {
                 universityId: student.universityId,

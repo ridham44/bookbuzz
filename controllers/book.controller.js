@@ -510,7 +510,15 @@ exports.getBooks = async (req, res) => {
                                 originalPrice: 1,
                                 sellingPrice: 1,
                                 stock: 1,
-                                coverImage: 1,
+                                coverImage: {
+                                    $cond: {
+                                        if: { $and: [{ $ne: ['$coverImage', null] }, { $ne: ['$coverImage', ''] }] },
+                                        then: {
+                                            $concat: [req.protocol, '://', req.get('host'), '/uploads/books/', '$coverImage'],
+                                        },
+                                        else: null,
+                                    },
+                                },
                                 status: 1,
                                 deletedAt: 1,
                                 createdAt: 1,
