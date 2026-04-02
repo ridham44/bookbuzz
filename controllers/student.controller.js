@@ -10,6 +10,8 @@ const jwt = require('jsonwebtoken');
 const { sendOtp, resendOtp, verifyOtp, generateToken } = require('./otp.controller');
 const uploadToImagekit = require('../utils/uploadToImagekit');
 const { getStudentImageUrl } = require('../utils/imageUrl');
+const LogLogin = require('../models/session.model');
+
 exports.sendRegisterOtp = async (req, res) => {
     try {
         const { fullName, email, phone, dateOfBirth, gender, city, state, country, pincode, permanentAddress } = req.body;
@@ -364,7 +366,7 @@ exports.resendLoginOtp = async (req, res) => {
 
 exports.verifyLoginOtp = async (req, res) => {
     try {
-        const { phone, otp } = req.body;
+        const { phone, otp, deviceId, deviceType } = req.body;
 
         const result = await verifyOtp(phone, otp, 'login');
 
@@ -387,10 +389,25 @@ exports.verifyLoginOtp = async (req, res) => {
             });
         }
 
+        const isAdmin = student.role === 'admin';
+
         const token = generateToken({
             id: student._id,
             phone: student.phone,
-            role: 'student',
+            role: student.role || 'student',
+            isAdmin,
+            deviceId,
+        });
+
+        await LogLogin.create({
+            userId: student._id,
+            isAdmin,
+            ipAddress: req.ip || req.connection.remoteAddress || null,
+            browserDetail: req.headers['user-agent'] || null,
+            isLogin: true,
+            deviceType: deviceType || 'mobile',
+            deviceId: deviceId || null,
+            token,
         });
 
         return res.status(status.OK).json({
@@ -406,6 +423,7 @@ exports.verifyLoginOtp = async (req, res) => {
         });
     }
 };
+
 exports.getStudentById = async (req, res) => {
     try {
         const student = await Student.findOne({

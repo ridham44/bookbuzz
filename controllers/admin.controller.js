@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const Admin = require('../models/admin.model');
 const { generateToken } = require('../utils/jwt');
 const status = require('../utils/statusCodes');
+const LogLogin = require('../models/session.model');
 
 exports.register = async (req, res) => {
     try {
@@ -39,7 +40,7 @@ exports.register = async (req, res) => {
 
 exports.login = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password, deviceId, deviceType } = req.body;
 
         const admin = await Admin.findOne({
             email,
@@ -63,10 +64,25 @@ exports.login = async (req, res) => {
             });
         }
 
+        const isAdmin = admin.role === 'admin';
+
         const token = generateToken({
             id: admin._id,
             email: admin.email,
-            role: admin.role, // include role in token
+            role: admin.role,
+            isAdmin,
+            deviceId,
+        });
+
+        await LogLogin.create({
+            userId: admin._id,
+            isAdmin,
+            ipAddress: req.ip || req.connection.remoteAddress || null,
+            browserDetail: req.headers['user-agent'] || null,
+            isLogin: true,
+            deviceType: deviceType || 'web',
+            deviceId: deviceId || null,
+            token,
         });
 
         return res.status(status.OK).json({
@@ -81,7 +97,103 @@ exports.login = async (req, res) => {
         });
     }
 };
+exports.logout = async (req, res) => {
+    try {
+        const token = req.token;
 
+        const logLogin = await LogLogin.findOne({
+            userId: req.user.id,
+            token,
+            isLogin: true,
+        }).sort({ createdAt: -1 });
+
+        if (!logLogin) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Active login session not found',
+            });
+        }
+
+        const logoutAt = new Date();
+        const diffMs = logoutAt - logLogin.createdAt;
+
+        const totalSeconds = Math.floor(diffMs / 1000);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+
+        logLogin.logoutAt = logoutAt;
+        logLogin.sessionDuration = `${hours}h ${minutes}m ${seconds}s`;
+        logLogin.isLogin = false;
+
+        await logLogin.save();
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Logout successful',
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getLogLoginList = async (req, res) => {
+    try {
+        const { page = 1, limit = 10, isAdmin, isLogin, userId, deviceType, search } = req.query;
+
+        const filter = {};
+
+        if (typeof isAdmin !== 'undefined') {
+            filter.isAdmin = isAdmin === 'true';
+        }
+
+        if (typeof isLogin !== 'undefined') {
+            filter.isLogin = isLogin === 'true';
+        }
+
+        if (userId) {
+            filter.userId = userId;
+        }
+
+        if (deviceType) {
+            filter.deviceType = { $regex: deviceType, $options: 'i' };
+        }
+
+        if (search) {
+            filter.$or = [
+                { ipAddress: { $regex: search, $options: 'i' } },
+                { browserDetail: { $regex: search, $options: 'i' } },
+                { deviceType: { $regex: search, $options: 'i' } },
+                { deviceId: { $regex: search, $options: 'i' } },
+            ];
+        }
+
+        const pageNumber = Number(page);
+        const limitNumber = Number(limit);
+        const skip = (pageNumber - 1) * limitNumber;
+
+        const total = await LogLogin.countDocuments(filter);
+
+        const data = await LogLogin.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limitNumber);
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Log login list fetched successfully',
+            total,
+            page: pageNumber,
+            limit: limitNumber,
+            data,
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
 exports.changePassword = async (req, res) => {
     try {
         const { oldPassword, newPassword } = req.body;
