@@ -5,7 +5,7 @@ const getStudentImageUrl = (fileName) => {
 
 const getBookImageUrl = (fileName) => {
     if (!fileName) return null;
-    return `${process.env.IMAGEKIT_URL_ENDPOINT}/${fileName}`;
+    return `${process.env.IMAGEKIT_URL_ENDPOINT}${fileName}`;
 };
 const getImagekitUrl = (filePath) => {
     if (!filePath) return null;

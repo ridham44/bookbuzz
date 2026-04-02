@@ -278,6 +278,17 @@ exports.getPurchases = async (req, res) => {
             deletedAt: null,
             status: 'Cancelled',
         });
+        const updatedData = data.map((item) => ({
+            ...item.toObject(),
+            bookId: item.bookId
+                ? {
+                      ...item.bookId.toObject(),
+                      coverImage: getImagekitUrl(item.bookId.coverImage),
+                  }
+                : null,
+            coverImage: getImagekitUrl(item.bookId?.coverImage),
+        }));
+
         return res.status(status.OK).json({
             success: true,
             metaData: {
@@ -287,7 +298,7 @@ exports.getPurchases = async (req, res) => {
                 cancelled: cancelledCount,
             },
             total: totalOrders,
-            data,
+            data: updatedData,
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
@@ -348,7 +359,7 @@ exports.getPurchaseById = async (req, res) => {
                     edition: purchase.edition,
                     language: purchase.language,
                     stock: purchase.stock,
-                   // coverImage: getImagekitUrl(purchase.bookId?.coverImage),
+                    coverImage: getImagekitUrl(purchase.bookId?.coverImage),
                 },
 
                 publisherSection: {

@@ -68,7 +68,6 @@ const logLoginSchema = new mongoose.Schema(
     },
 );
 
-// 🔍 Useful indexes
 logLoginSchema.index({ userId: 1 });
 logLoginSchema.index({ token: 1 });
 logLoginSchema.index({ deviceId: 1 });
