@@ -1,15 +1,18 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const { jwt: jwtConfig } = require('../config/auth');
 const status = require('../utils/statusCodes');
+const LogLogin = require('../models/session.model');
 
-module.exports = (req, res, next) => {
+module.exports = async (req, res, next) => {
     try {
         const authHeader = req.headers.authorization || req.headers.Authorization;
         const bearerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
         const rawAuthorizationToken = authHeader && !authHeader.startsWith('Bearer ') ? String(authHeader).trim() : null;
-        const fallbackToken = req.headers['x-access-token'] || req.headers['token'];
+        const fallbackToken = req.headers['x-access-token'] || req.headers.token;
 
         const token = bearerToken || rawAuthorizationToken || fallbackToken;
+        const deviceId = req.headers['x-device-id'] || req.headers.deviceid || null;
 
         if (!token) {
             return res.status(status.Unauthorized).json({
@@ -20,13 +23,55 @@ module.exports = (req, res, next) => {
 
         const decoded = jwt.verify(token, jwtConfig.accessTokenSecret);
 
-        // Extract only required fields
+        if (!decoded.id) {
+            return res.status(status.Unauthorized).json({
+                success: false,
+                message: 'Unauthorized: Invalid token payload',
+            });
+        }
+
+        const filter = {
+            userId: new mongoose.Types.ObjectId(decoded.id),
+            token,
+            isLogin: true,
+        };
+
+        const logLogin = await LogLogin.findOne(filter).sort({ createdAt: -1 });
+
+        if (!logLogin) {
+            return res.status(status.Unauthorized).json({
+                success: false,
+                message: 'Unauthorized: Session expired or already logged out',
+            });
+        }
+        console.log('devoceid token:', logLogin.deviceId, 'request deviceid:', deviceId);
+        if (logLogin.deviceId) {
+            if (!deviceId) {
+                return res.status(status.Unauthorized).json({
+                    success: false,
+                    message: 'Unauthorized: Device id is required',
+                });
+            }
+
+            if (logLogin.deviceId !== deviceId) {
+                return res.status(status.Unauthorized).json({
+                    success: false,
+                    message: 'Unauthorized: This token is not allowed on this device',
+                });
+            }
+        }
+
         req.user = {
             id: decoded.id,
-            name: decoded.name,
-            email: decoded.email,
-            //role: decoded.role,
+            name: decoded.name || null,
+            email: decoded.email || null,
+            phone: decoded.phone || null,
+            role: decoded.role || null,
+            isAdmin: decoded.isAdmin || false,
         };
+
+        req.token = token;
+        req.logLogin = logLogin;
 
         next();
     } catch (error) {

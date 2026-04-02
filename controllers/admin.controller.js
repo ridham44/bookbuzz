@@ -5,7 +5,6 @@ const status = require('../utils/statusCodes');
 const LogLogin = require('../models/session.model');
 const mongoose = require('mongoose');
 
-
 exports.register = async (req, res) => {
     try {
         const { name, email, password, role } = req.body;
@@ -75,6 +74,14 @@ exports.login = async (req, res) => {
             isAdmin,
             deviceId,
         });
+
+        const forwardedFor = req.headers['x-forwarded-for'];
+        const realIp = forwardedFor ? forwardedFor.split(',')[0].trim() : req.socket?.remoteAddress || req.ip;
+
+        console.log('req.ip:', req.ip,realIp);
+        console.log('remoteAddress:', req.socket?.remoteAddress);
+        console.log('x-forwarded-for:', req.headers['x-forwarded-for']);
+        console.log('user-agent:', req.headers['user-agent']);
 
         await LogLogin.create({
             userId: admin._id,
