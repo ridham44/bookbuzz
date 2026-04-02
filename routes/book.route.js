@@ -10,10 +10,9 @@ router.post('/', auth, uploadBookImage.single('coverImage'), validation.validate
 
 router.get('/', auth, controller.getBooks);
 router.get('/hierarchy', auth, controller.getHierarchyAdvanced);
+router.get('/list', controller.getBookList);
 router.get('/:id', auth, controller.getBookById);
-
 router.put('/:id', auth, uploadBookImage.single('coverImage'), validation.validateUpdateBook, controller.updateBook);
-
 router.delete('/:id', auth, controller.deleteBook);
 
 module.exports = router;

@@ -4,9 +4,9 @@ const Purchase = require('../models/purchase.model');
 const PurchasePayment = require('../models/purchasePayment.model');
 const Book = require('../models/book.model');
 const Publisher = require('../models/publisher.model');
-const Student = require('../models/student.model');
 const status = require('../utils/statusCodes');
 const { createPurchaseValidation, updatePurchaseValidation } = require('../validation/purchase.validation');
+const { getBookImageUrl, getImagekitUrl } = require('../utils/imageUrl');
 
 const generatePurchaseOrderId = async () => {
     const count = await Purchase.countDocuments();
@@ -18,20 +18,6 @@ const generatePurchaseOrderId = async () => {
 exports.createPurchase = async (req, res) => {
     try {
         const { bookId, bookTitle, publisherId, publisherName, quantity, totalAmount, notes } = req.body;
-
-        const customerId = req.user.id;
-
-        const student = await Student.findOne({
-            _id: customerId,
-            deletedAt: null,
-        });
-
-        if (!student) {
-            return res.status(status.NotFound).json({
-                success: false,
-                message: 'Student not found',
-            });
-        }
 
         const book = await Book.findOne({
             _id: bookId,
@@ -67,10 +53,6 @@ exports.createPurchase = async (req, res) => {
 
         const data = await Purchase.create({
             purchaseOrderId,
-
-            customerId: student._id,
-            customerName: student.fullName,
-
             bookId,
             bookTitle: book.title || bookTitle,
 
@@ -89,7 +71,7 @@ exports.createPurchase = async (req, res) => {
             totalAmount: finalTotalAmount,
 
             paymentStatus: 'Unpaid',
-            status: 'Pending Shipment',
+            status: 'Pending',
 
             orderDate: new Date(),
             notes: notes || '',
@@ -235,7 +217,6 @@ exports.getPurchases = async (req, res) => {
             filter.$or = [
                 { bookTitle: { $regex: search, $options: 'i' } },
                 { publisherName: { $regex: search, $options: 'i' } },
-                { customerName: { $regex: search, $options: 'i' } },
                 { purchaseOrderId: { $regex: search, $options: 'i' } },
             ];
         }
@@ -259,14 +240,16 @@ exports.getPurchases = async (req, res) => {
             totalOrders = await Purchase.countDocuments(filter);
 
             data = await Purchase.find(filter)
+                .populate('bookId', 'coverImage')
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limitNumber)
-                .select('bookTitle publisherName customerName orderDate totalAmount purchaseOrderId paymentStatus status');
+                .select('bookTitle publisherName orderDate totalAmount purchaseOrderId paymentStatus status bookId');
         } else {
             data = await Purchase.find(filter)
+                .populate('bookId', 'coverImage')
                 .sort({ createdAt: -1 })
-                .select('bookTitle publisherName customerName orderDate totalAmount purchaseOrderId paymentStatus status');
+                .select('bookTitle publisherName orderDate totalAmount purchaseOrderId paymentStatus status bookId');
 
             totalOrders = data.length;
         }
@@ -295,7 +278,6 @@ exports.getPurchases = async (req, res) => {
             deletedAt: null,
             status: 'Cancelled',
         });
-
         return res.status(status.OK).json({
             success: true,
             metaData: {
@@ -329,7 +311,7 @@ exports.getPurchaseById = async (req, res) => {
         const purchase = await Purchase.findOne({
             _id: purchaseId,
             deletedAt: null,
-        });
+        }).populate('bookId', 'coverImage');
 
         if (!purchase) {
             return res.status(status.NotFound).json({
@@ -340,11 +322,6 @@ exports.getPurchaseById = async (req, res) => {
 
         const publisher = await Publisher.findOne({
             _id: purchase.publisherId,
-            deletedAt: null,
-        });
-
-        const student = await Student.findOne({
-            _id: purchase.customerId,
             deletedAt: null,
         });
 
@@ -371,6 +348,7 @@ exports.getPurchaseById = async (req, res) => {
                     edition: purchase.edition,
                     language: purchase.language,
                     stock: purchase.stock,
+                   // coverImage: getImagekitUrl(purchase.bookId?.coverImage),
                 },
 
                 publisherSection: {
@@ -379,14 +357,6 @@ exports.getPurchaseById = async (req, res) => {
                     website: publisher ? publisher.website || '' : '',
                     email: publisher ? publisher.email || '' : '',
                     phone: publisher ? publisher.phone || '' : '',
-                },
-
-                customerSection: {
-                    customerId: purchase.customerId,
-                    studentName: student ? student.name : purchase.customerName,
-                    email: student ? student.email || '' : '',
-                    phone: student ? student.phone || student.mobile || '' : '',
-                    address: student ? student.permanentAddress || '' : '',
                 },
 
                 orderSummary: {

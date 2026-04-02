@@ -9,18 +9,6 @@ const purchaseSchema = new mongoose.Schema(
             trim: true,
         },
 
-        customerId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'Student',
-            required: true,
-        },
-
-        customerName: {
-            type: String,
-            required: true,
-            trim: true,
-        },
-
         bookId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Book',
@@ -106,8 +94,8 @@ const purchaseSchema = new mongoose.Schema(
 
         status: {
             type: String,
-            enum: ['Pending Shipment', 'Delivered', 'Cancelled'],
-            default: 'Pending Shipment',
+            enum: ['Pending', 'Delivered', 'Cancelled'],
+            default: 'Pending',
         },
 
         orderDate: {

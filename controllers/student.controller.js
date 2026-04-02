@@ -8,6 +8,8 @@ const status = require('../utils/statusCodes');
 const StudentOtp = require('../models/otp.model');
 const jwt = require('jsonwebtoken');
 const { sendOtp, resendOtp, verifyOtp, generateToken } = require('./otp.controller');
+const uploadToImagekit = require('../utils/uploadToImagekit');
+const { getStudentImageUrl } = require('../utils/imageUrl');
 exports.sendRegisterOtp = async (req, res) => {
     try {
         const { fullName, email, phone, dateOfBirth, gender, city, state, country, pincode, permanentAddress } = req.body;
@@ -39,9 +41,10 @@ exports.sendRegisterOtp = async (req, res) => {
         let profileImage = null;
 
         if (req.file) {
-            profileImage = req.file ? `/${req.file.filename}` : null;
+            imageData = await uploadToImagekit(req.file, '/students');
         }
 
+        console.log('Image upload result:', imageData);
         const registrationData = {
             fullName,
             email: email.toLowerCase(),
@@ -53,7 +56,7 @@ exports.sendRegisterOtp = async (req, res) => {
             country: country || 'India',
             pincode,
             permanentAddress,
-            profileImage,
+            profileImage: imageData ? imageData.fileName : null,
         };
 
         const result = await sendOtp(phone, 'register', registrationData);
@@ -432,7 +435,7 @@ exports.getStudentById = async (req, res) => {
                 country: student.country,
                 pincode: student.pincode,
                 permanentAddress: student.permanentAddress,
-                profileImage: getImageUrl(req, 'profile-images', student.profileImage),
+                profileImage: getStudentImageUrl(student.profileImage),
             },
             academicProfile: {
                 universityId: student.universityId,
@@ -504,7 +507,7 @@ exports.getStudents = async (req, res) => {
         });
 
         let query = Student.find(filter)
-            .select('fullName courseMajor currentSemester universityName collegeName city country  status')
+            .select('fullName courseMajor currentSemester universityName collegeName city country  status createdAt profileImage')
             .sort({ createdAt: -1 });
 
         let currentPage = null;
@@ -520,8 +523,11 @@ exports.getStudents = async (req, res) => {
             currentPage = pageNumber;
             currentLimit = limitNumber;
         }
-
         const students = await query;
+        const updatedStudents = students.map((student) => ({
+            ...student.toObject(),
+            profileImage: getStudentImageUrl(student.profileImage),
+        }));
 
         return res.status(status.OK).json({
             success: true,
@@ -538,7 +544,7 @@ exports.getStudents = async (req, res) => {
                       totalPages: Math.ceil(filteredTotal / currentLimit),
                   }
                 : {}),
-            data: students,
+            data: updatedStudents,
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

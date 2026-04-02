@@ -6,6 +6,8 @@ const Branch = require('../models/branch.model');
 const status = require('../utils/statusCodes');
 const fs = require('fs');
 const path = require('path');
+const uploadToImagekit = require('../utils/uploadToImagekit');
+const { getBookImageUrl } = require('../utils/imageUrl');
 
 exports.createBook = async (req, res) => {
     try {
@@ -63,7 +65,7 @@ exports.createBook = async (req, res) => {
         let coverImage = null;
 
         if (req.file) {
-            coverImage = `${req.file.filename}`;
+            imageData = await uploadToImagekit(req.file, '/books');
         }
 
         const book = await Book.create({
@@ -78,14 +80,17 @@ exports.createBook = async (req, res) => {
             originalPrice,
             sellingPrice,
             stock,
-            coverImage,
+            coverImage: imageData ? imageData.filePath : null,
             academicDistribution: processedDistribution,
         });
 
         return res.status(status.CREATED).json({
             success: true,
             message: 'Book created successfully',
-            data: book,
+            data: {
+                ...book.toObject(),
+                //coverImage: imageData ? imageData.url : null,
+            },
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
@@ -510,15 +515,7 @@ exports.getBooks = async (req, res) => {
                                 originalPrice: 1,
                                 sellingPrice: 1,
                                 stock: 1,
-                                coverImage: {
-                                    $cond: {
-                                        if: { $and: [{ $ne: ['$coverImage', null] }, { $ne: ['$coverImage', ''] }] },
-                                        then: {
-                                            $concat: [req.protocol, '://', req.get('host'), '$coverImage'],
-                                        },
-                                        else: null,
-                                    },
-                                },
+                                coverImage: 1,
                                 status: 1,
                                 deletedAt: 1,
                                 createdAt: 1,
@@ -573,10 +570,14 @@ exports.getBooks = async (req, res) => {
             lowStock: 0,
             outOfStock: 0,
         };
+        const updatedBooks = books.map((book) => ({
+            ...book,
+            coverImage: getBookImageUrl(book.coverImage),
+        }));
 
         return res.status(status.OK).json({
             success: true,
-            data: books,
+            data: updatedBooks,
             pagination: hasPagination
                 ? {
                       total,
@@ -633,6 +634,7 @@ exports.getBookById = async (req, res) => {
 
         const responseData = {
             ...data.toObject(),
+            coverImage: getBookImageUrl(data.coverImage),
             academicDistribution: enrichedDistribution,
         };
 
@@ -879,6 +881,22 @@ exports.getHierarchyAdvanced = async (req, res) => {
                       },
                   }
                 : {}),
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getBookList = async (req, res) => {
+    try {
+        const books = await Book.find().select('_id title').sort({ title: 1 });
+
+        return res.status(status.OK).json({
+            success: true,
+            data: books,
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
