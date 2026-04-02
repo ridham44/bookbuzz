@@ -78,7 +78,7 @@ exports.login = async (req, res) => {
         const forwardedFor = req.headers['x-forwarded-for'];
         const realIp = forwardedFor ? forwardedFor.split(',')[0].trim() : req.socket?.remoteAddress || req.ip;
 
-        console.log('req.ip:', req.ip,realIp);
+        console.log('req.ip:', req.ip, realIp);
         console.log('remoteAddress:', req.socket?.remoteAddress);
         console.log('x-forwarded-for:', req.headers['x-forwarded-for']);
         console.log('user-agent:', req.headers['user-agent']);
@@ -86,7 +86,7 @@ exports.login = async (req, res) => {
         await LogLogin.create({
             userId: admin._id,
             isAdmin,
-            ipAddress: req.ip || req.connection.remoteAddress || null,
+            ipAddress: realIp,
             browserDetail: req.headers['user-agent'] || null,
             isLogin: true,
             deviceType: deviceType || 'web',
