@@ -514,7 +514,7 @@ exports.getBooks = async (req, res) => {
                                     $cond: {
                                         if: { $and: [{ $ne: ['$coverImage', null] }, { $ne: ['$coverImage', ''] }] },
                                         then: {
-                                            $concat: [req.protocol, '://', req.get('host'), '/uploads/books/', '$coverImage'],
+                                            $concat: [req.protocol, '://', req.get('host'), '$coverImage'],
                                         },
                                         else: null,
                                     },
