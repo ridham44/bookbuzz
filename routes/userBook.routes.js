@@ -1,5 +1,6 @@
 const express = require('express');
 const auth = require('../middleware/auth.middleware');
+const authorize = require('../middleware/authorize.middleware');
 const controller = require('../controllers/userBook.controller');
 const cartController = require('../controllers/userCart.controller');
 
@@ -8,10 +9,10 @@ const router = express.Router();
 router.get('/books', controller.getPublicBooks);
 router.get('/books/academic', auth, controller.getBooksForLoggedInStudent);
 
-router.post('/cart', auth, cartController.addToCart);
-router.get('/cart', auth, cartController.getMyCart);
-router.put('/cart/:bookId', auth, cartController.updateCartItemQuantity);
-router.delete('/cart/:bookId', auth, cartController.removeCartItem);
-router.delete('/cart', auth, cartController.clearCart);
+router.post('/cart', auth, authorize('student'), cartController.addToCart);
+router.get('/cart', auth, authorize('student'), cartController.getMyCart);
+router.put('/cart/:bookId', auth, authorize('student'), cartController.updateCartItemQuantity);
+router.delete('/cart/:bookId', auth, authorize('student'), cartController.removeCartItem);
+router.delete('/cart', auth, authorize('student'), cartController.clearCart);
 
 module.exports = router;

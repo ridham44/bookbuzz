@@ -7,7 +7,11 @@ const studentSchema = new mongoose.Schema(
             required: true,
             trim: true,
         },
-
+        role: {
+            type: String,
+            enum: ['student'],
+            default: 'student',
+        },
         email: {
             type: String,
             required: true,

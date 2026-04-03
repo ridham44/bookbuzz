@@ -3,17 +3,32 @@ const controller = require('../controllers/book.controller');
 const validation = require('../validation/book.validation');
 const auth = require('../middleware/auth.middleware');
 const uploadBookImage = require('../utils/multer');
+const authorize = require('../middleware/authorize.middleware');
 
 const router = express.Router();
 
-router.post('/', auth, uploadBookImage.single('coverImage'), validation.validateCreateBook, controller.createBook);
+router.post(
+    '/',
+    auth,
+    authorize('admin', 'user'),
+    uploadBookImage.single('coverImage'),
+    validation.validateCreateBook,
+    controller.createBook,
+);
 
-router.get('/', auth, controller.getBooks);
-router.get('/hierarchy', auth, controller.getHierarchyAdvanced);
-router.get('/list', controller.getBookList);
-router.get('/:id', auth, controller.getBookById);
-router.put('/:id', auth, uploadBookImage.single('coverImage'), validation.validateUpdateBook, controller.updateBook);
-router.delete('/:id', auth, controller.deleteBook);
+router.get('/', auth, authorize('admin', 'user'), controller.getBooks);
+router.get('/hierarchy', auth, authorize('admin', 'user'), controller.getHierarchyAdvanced);
+router.get('/list', auth, authorize('admin', 'user'), controller.getBookList);
+router.get('/:id', auth, authorize('admin', 'user'), controller.getBookById);
+router.put(
+    '/:id',
+    auth,
+    authorize('admin', 'user'),
+    uploadBookImage.single('coverImage'),
+    validation.validateUpdateBook,
+    controller.updateBook,
+);
+router.delete('/:id', auth, authorize('admin'), controller.deleteBook);
 
 module.exports = router;
 

@@ -1,13 +1,14 @@
 const express = require('express');
 const router = express.Router();
-
+const auth = require('../middleware/auth.middleware');
+const authorize = require('../middleware/authorize.middleware');
 const branchController = require('../controllers/branch.controller');
 const { validateCreateBranch, validateUpdateBranch } = require('../validation/branch.validation');
 
-router.post('/', validateCreateBranch, branchController.createBranch);
-router.get('/', branchController.getBranches);
-router.get('/:id', branchController.getBranchById);
-router.put('/:id', validateUpdateBranch, branchController.updateBranch);
-router.delete('/:id', branchController.deleteBranch);
+router.post('/', auth, authorize('admin', 'user'), validateCreateBranch, branchController.createBranch);
+router.get('/', auth, authorize('admin', 'user'), branchController.getBranches);
+router.get('/:id', auth, authorize('admin', 'user'), branchController.getBranchById);
+router.put('/:id', auth, authorize('admin', 'user'), validateUpdateBranch, branchController.updateBranch);
+router.delete('/:id', auth, authorize('admin'), branchController.deleteBranch);
 
 module.exports = router;

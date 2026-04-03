@@ -61,8 +61,8 @@ module.exports = async (req, res, next) => {
 
         const requestIp = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket?.remoteAddress || req.ip || null;
 
-        console.log('Saved IP:', logLogin.ipAddress);
-        console.log('Request IP:', requestIp);
+        // console.log('Saved IP:', logLogin.ipAddress);
+        // console.log('Request IP:', requestIp);
 
         if (logLogin.ipAddress && requestIp) {
             if (logLogin.ipAddress !== requestIp) {
@@ -73,14 +73,14 @@ module.exports = async (req, res, next) => {
             }
         }
 
-        req.user = {
+        const user = (req.user = {
             id: decoded.id,
             name: decoded.name || null,
             email: decoded.email || null,
             phone: decoded.phone || null,
             role: decoded.role || null,
             isAdmin: decoded.isAdmin || false,
-        };
+        });
 
         req.token = token;
         req.logLogin = logLogin;

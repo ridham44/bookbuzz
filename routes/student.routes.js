@@ -2,6 +2,7 @@ const express = require('express');
 const auth = require('../middleware/auth.middleware');
 const controller = require('../controllers/student.controller');
 const uploadStudentImage = require('../utils/multer');
+const authorize = require('../middleware/authorize.middleware');
 
 const router = express.Router();
 
@@ -24,9 +25,9 @@ router.post('/resend-login-otp', phoneValidation, controller.resendLoginOtp);
 
 router.post('/verify-login-otp', otpValidation, controller.verifyLoginOtp);
 
-router.put('/academic-details', auth, addAcademicDetailsValidation, controller.addAcademicDetails);
+router.put('/academic-details', auth, authorize('student'), addAcademicDetailsValidation, controller.addAcademicDetails);
 
-router.get('/:id', auth, controller.getStudentById);
-router.get('/', auth, controller.getStudents);
+router.get('/:id', auth, authorize('admin', 'user', 'student'), controller.getStudentById);
+router.get('/', auth, authorize('admin', 'user'), controller.getStudents);
 
 module.exports = router;
