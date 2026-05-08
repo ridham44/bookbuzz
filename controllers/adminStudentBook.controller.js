@@ -211,6 +211,13 @@ exports.reviewStudentBook = async (req, res) => {
             });
         }
 
+        if (studentBook.userBookStatus === 'not_sell') {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Cannot review this book because the student has marked it as not for sale',
+            });
+        }
+
         const updateData = {
             adminStatus,
             adminDescription: adminDescription || '',
