@@ -8,7 +8,7 @@ const authorize = (...allowedRoles) => {
                 message: 'Unauthorized',
             });
         }
-
+        console.log('User role:', req.user.role);
         if (!allowedRoles.includes(req.user.role)) {
             return res.status(status.Forbidden).json({
                 success: false,

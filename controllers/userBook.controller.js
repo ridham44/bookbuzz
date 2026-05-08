@@ -1,6 +1,7 @@
 const Book = require('../models/book.model');
 const Student = require('../models/student.model');
 const status = require('../utils/statusCodes');
+const { getBookImageUrl } = require('../utils/imageUrl');
 
 exports.getPublicBooks = async (req, res) => {
     try {
@@ -76,18 +77,26 @@ exports.getPublicBooks = async (req, res) => {
         const hasPagination = page && limit;
 
         if (!hasPagination) {
+            const updatedBooks = books.map((book) => ({
+                ...book.toObject(),
+                coverImage: getBookImageUrl(book.coverImage),
+            }));
+
             return res.status(status.OK).json({
                 success: true,
-                data: books,
+                data: updatedBooks,
                 pagination: null,
-                total: books.length,
+                total: updatedBooks.length,
             });
         }
 
         const pageNumber = Number(page);
         const limitNumber = Number(limit);
         const skip = (pageNumber - 1) * limitNumber;
-        const paginatedBooks = books.slice(skip, skip + limitNumber);
+        const paginatedBooks = books.slice(skip, skip + limitNumber).map((book) => ({
+            ...book.toObject(),
+            coverImage: getBookImageUrl(book.coverImage),
+        }));
 
         return res.status(status.OK).json({
             success: true,
@@ -180,11 +189,16 @@ exports.getBooksForLoggedInStudent = async (req, res) => {
         const hasPagination = page && limit;
 
         if (!hasPagination) {
+            const updatedBooks = books.map((book) => ({
+                ...book.toObject(),
+                coverImage: getBookImageUrl(book.coverImage),
+            }));
+
             return res.status(status.OK).json({
                 success: true,
-                data: books,
+                data: updatedBooks,
                 pagination: null,
-                total: books.length,
+                total: updatedBooks.length,
                 studentAcademicContext: {
                     branchId: student.branchId,
                     semester: student.currentSemester || null,
@@ -195,7 +209,10 @@ exports.getBooksForLoggedInStudent = async (req, res) => {
         const pageNumber = Number(page);
         const limitNumber = Number(limit);
         const skip = (pageNumber - 1) * limitNumber;
-        const paginatedBooks = books.slice(skip, skip + limitNumber);
+        const paginatedBooks = books.slice(skip, skip + limitNumber).map((book) => ({
+            ...book.toObject(),
+            coverImage: getBookImageUrl(book.coverImage),
+        }));
 
         return res.status(status.OK).json({
             success: true,

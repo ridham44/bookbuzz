@@ -437,10 +437,6 @@ exports.getStudentById = async (req, res) => {
                 message: 'Student not found',
             });
         }
-        const getImageUrl = (req, folder, fileName) => {
-            if (!fileName) return null;
-            return `${req.protocol}://${req.get('host')}/${folder}/${fileName}`;
-        };
         const data = {
             personalInformation: {
                 fullLegalName: student.fullName,
@@ -459,16 +455,19 @@ exports.getStudentById = async (req, res) => {
                 universityId: student.universityId,
                 university: student.universityName,
                 affiliatedCollege: student.collegeName,
-                collegeId: student.collegeCode || null,
+                collegeId: student.collegeId || null,
                 department: student.departmentName,
+                departmentId: student.departmentId || null,
                 branch: student.branchName,
-                branchId: student.branchCode || null,
+                branchId: student.branchId || null,
                 courseMajor: student.courseMajor,
                 facultyAdvisor: student.facultyAdvisor,
                 enrollmentDate: student.enrollmentDate,
                 currentSemester: student.currentSemester,
                 completedCredits: student.completedCredits,
                 totalCredits: student.totalCredits,
+                collegeCode: student.collegeCode || null,
+                branchCode: student.branchCode || null,
                 creditSummary: `${student.completedCredits || 0} / ${student.totalCredits || 0}`,
                 status: student.status,
             },
