@@ -276,6 +276,14 @@ exports.createStudentBookBundle = async (req, res) => {
             };
         }
 
+        // Calculate summary and add totalPrice to each book
+        const createdBooksWithTotals = createdBooks.map((book) => ({
+            ...book,
+            totalPrice: Number(book.estimatedEarningPrice || 0) * Number(book.quantity || 0),
+        }));
+
+        const bundleSummary = calculateBundleSummary(createdBooksWithTotals);
+
         return res.status(status.CREATED).json({
             success: true,
             message: 'Student book bundle created successfully',
@@ -284,7 +292,8 @@ exports.createStudentBookBundle = async (req, res) => {
                 bundleTitle: createdBundle.title,
                 bookIds: createdBookIds,
                 totalCreated: createdBooks.length,
-                books: createdBooks,
+                summary: bundleSummary,
+                books: createdBooksWithTotals,
                 ...(cartUpdate && { cartUpdate }),
             },
         });
@@ -369,22 +378,7 @@ exports.getMyStudentBooks = async (req, res) => {
 
         const books = await query;
 
-        const formattedBooks = books.map((book) => ({
-            _id: book._id,
-            userId: book.userId,
-            title: book.title,
-            author: book.author,
-            universityId: book.universityId,
-            collegeId: book.collegeId,
-            branchId: book.branchId,
-            semester: book.semester,
-            publisherName: book.publisherName,
-            estimatedEarningPrice: book.estimatedEarningPrice,
-            images: Array.isArray(book.images) ? book.images.map((img) => getImagekitUrl(img)) : [],
-            userBookStatus: book.userBookStatus,
-            exchangeEnabled: book.exchangeEnabled,
-            adminStatus: book.adminStatus,
-        }));
+        const formattedBooks = books.map((book) => formatStudentBookImages(book));
 
         const bundleList = bundles.map((bundle) => ({
             _id: bundle._id,
@@ -394,22 +388,7 @@ exports.getMyStudentBooks = async (req, res) => {
             books: Array.isArray(bundle.bookIds)
                 ? bundle.bookIds
                       .filter(Boolean)
-                      .map((book) => ({
-                          _id: book._id,
-                          userId: book.userId,
-                          title: book.title,
-                          author: book.author,
-                          universityId: book.universityId,
-                          collegeId: book.collegeId,
-                          branchId: book.branchId,
-                          semester: book.semester,
-                          publisherName: book.publisherName,
-                          estimatedEarningPrice: book.estimatedEarningPrice,
-                          images: Array.isArray(book.images) ? book.images.map((img) => getImagekitUrl(img)) : [],
-                          userBookStatus: book.userBookStatus,
-                          exchangeEnabled: book.exchangeEnabled,
-                          adminStatus: book.adminStatus,
-                      }))
+                      .map((book) => formatStudentBookImages(book))
                 : [],
             createdAt: bundle.createdAt,
             updatedAt: bundle.updatedAt,

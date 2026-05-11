@@ -1906,24 +1906,95 @@ Each book item must include `imageIndexes` that points to the uploaded `images` 
       "507f1f77bcf86cd799439062"
     ],
     "totalCreated": 2,
+    "summary": {
+      "totalBooks": 2,
+      "totalQuantity": 3,
+      "totalOriginalPrice": 650,
+      "totalEstimatedEarningPrice": 350,
+      "exchangeEnabledBooks": 1,
+      "averageEstimatedEarningPrice": 116.67
+    },
     "books": [
       {
         "_id": "507f1f77bcf86cd799439061",
+        "userId": "507f1f77bcf86cd799439001",
         "title": "Data Structures",
         "author": "Mark Allen",
-        "quantity": 1,
+        "universityId": "507f1f77bcf86cd799439500",
+        "collegeId": "507f1f77bcf86cd799439501",
+        "branchId": "507f1f77bcf86cd799439502",
+        "semester": 3,
+        "publisherName": "Pearson",
+        "isbn": "978-0-201-61622-4",
+        "bookType": "Old Book",
+        "language": "English",
+        "edition": "2nd Edition",
+        "originalPrice": 450,
         "estimatedEarningPrice": 150,
+        "quantity": 1,
+        "description": "Comprehensive guide to data structures",
+        "images": [
+          "https://ik.imagekit.io/.../studentBooks/data-structures-1.jpg",
+          "https://ik.imagekit.io/.../studentBooks/data-structures-2.jpg"
+        ],
+        "academicDistribution": [
+          {
+            "branchId": "507f1f77bcf86cd799439502",
+            "branchName": "Computer Science",
+            "semesters": [3, 4]
+          }
+        ],
+        "userBookStatus": "Good",
         "exchangeEnabled": true,
-        "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+        "adminStatus": "pending",
+        "adminPricePercentage": null,
+        "adminSuggestedPrice": null,
+        "adminDescription": "",
+        "rejectionReason": "",
+        "saleStatus": "available",
+        "totalPrice": 150,
+        "createdAt": "2024-01-20T10:30:00Z",
+        "updatedAt": "2024-01-20T10:30:00Z"
       },
       {
         "_id": "507f1f77bcf86cd799439062",
+        "userId": "507f1f77bcf86cd799439001",
         "title": "Operating Systems",
         "author": "Galvin",
-        "quantity": 2,
+        "universityId": "507f1f77bcf86cd799439500",
+        "collegeId": "507f1f77bcf86cd799439501",
+        "branchId": "507f1f77bcf86cd799439502",
+        "semester": 3,
+        "publisherName": "Wiley",
+        "isbn": "978-0-470-12872-5",
+        "bookType": "Old Book",
+        "language": "English",
+        "edition": "9th Edition",
+        "originalPrice": 200,
         "estimatedEarningPrice": 200,
+        "quantity": 2,
+        "description": "Fundamentals of operating systems concepts",
+        "images": [
+          "https://ik.imagekit.io/.../studentBooks/os-1.jpg"
+        ],
+        "academicDistribution": [
+          {
+            "branchId": "507f1f77bcf86cd799439502",
+            "branchName": "Computer Science",
+            "semesters": [4, 5]
+          }
+        ],
+        "userBookStatus": "Good",
         "exchangeEnabled": false,
-        "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"]
+        "adminStatus": "pending",
+        "adminPricePercentage": null,
+        "adminSuggestedPrice": null,
+        "adminDescription": "",
+        "rejectionReason": "",
+        "saleStatus": "available",
+        "totalPrice": 400,
+        "createdAt": "2024-01-20T10:30:00Z",
+        "updatedAt": "2024-01-20T10:30:00Z"
       }
     ],
     "cartUpdate": {
