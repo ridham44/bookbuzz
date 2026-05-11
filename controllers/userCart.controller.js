@@ -1,12 +1,18 @@
 const mongoose = require('mongoose');
 const Cart = require('../models/cart.model');
 const Book = require('../models/book.model');
+const StudentBook = require('../models/studentBook.model');
 const Student = require('../models/student.model');
 const TradeOrder = require('../models/tradeOrder.model');
+const Address = require('../models/address.model');
 const status = require('../utils/statusCodes');
+const { getBookImageUrl, getImagekitUrl } = require('../utils/imageUrl');
 
 const CART_BOOK_POPULATE_FIELDS =
     'title author publisherId publisherName isbn bookType language edition originalPrice sellingPrice buybackPercentage tradeInEnabled stock coverImage status academicDistribution createdAt updatedAt';
+
+const STUDENT_BOOK_POPULATE_FIELDS =
+    'title author isbn bookType language edition originalPrice estimatedEarningPrice quantity exchangeEnabled adminSuggestedPrice images academicDistribution createdAt updatedAt';
 
 const toNumber = (value, fallback = 1) => {
     const parsed = Number(value);
@@ -20,40 +26,102 @@ const getBuybackUnitValue = (book) => {
     return Math.max(0, Math.round(baseValue * (buybackPercentage / 100)));
 };
 
-const buildBookDetails = (book = {}, fallbackBookId = null) => ({
-    _id: book._id || fallbackBookId || null,
-    title: book.title || null,
-    author: book.author || null,
-    publisherId: book.publisherId || null,
-    publisherName: book.publisherName || null,
-    isbn: book.isbn || null,
-    bookType: book.bookType || null,
-    language: book.language || null,
-    edition: book.edition || null,
-    originalPrice: Number(book.originalPrice || 0),
-    sellingPrice: Number(book.sellingPrice || 0),
-    buybackPercentage: Number(book.buybackPercentage || 0),
-    tradeInEnabled: Boolean(book.tradeInEnabled),
-    stock: Number(book.stock || 0),
-    coverImage: book.coverImage || null,
-    status: book.status || null,
-    academicDistribution: Array.isArray(book.academicDistribution) ? book.academicDistribution : [],
-    createdAt: book.createdAt || null,
-    updatedAt: book.updatedAt || null,
-});
+const buildBookDetails = (book = {}, fallbackBookId = null, bookSource = 'book') => {
+    // Handle null/undefined book
+    if (!book || !book._id) {
+        return {
+            _id: fallbackBookId || null,
+            title: null,
+            author: null,
+            publisherId: null,
+            publisherName: null,
+            isbn: null,
+            bookType: null,
+            language: null,
+            edition: null,
+            originalPrice: 0,
+            sellingPrice: 0,
+            buybackPercentage: 0,
+            tradeInEnabled: false,
+            stock: 0,
+            coverImage: null,
+            status: null,
+            academicDistribution: [],
+            createdAt: null,
+            updatedAt: null,
+        };
+    }
+
+    const isStudentBook = bookSource === 'student-book';
+
+    // For student books, get first image from images array
+    let coverImage = null;
+    if (isStudentBook) {
+        if (Array.isArray(book.images) && book.images.length > 0) {
+            coverImage = getImagekitUrl(book.images[0]);
+        }
+    } else {
+        coverImage = getBookImageUrl(book.coverImage) || null;
+    }
+
+    return {
+        _id: book._id || fallbackBookId || null,
+        title: book.title || null,
+        author: book.author || null,
+        publisherId: book.publisherId || null,
+        publisherName: book.publisherName || null,
+        isbn: book.isbn || null,
+        bookType: book.bookType || null,
+        language: book.language || null,
+        edition: book.edition || null,
+        originalPrice: Number(book.originalPrice || 0),
+        sellingPrice: isStudentBook ? Number(book.estimatedEarningPrice || book.adminSuggestedPrice || 0) : Number(book.sellingPrice || 0),
+        buybackPercentage: Number(book.buybackPercentage || 0),
+        tradeInEnabled: Boolean(book.tradeInEnabled || book.exchangeEnabled),
+        stock: isStudentBook ? Number(book.quantity || 0) : Number(book.stock || 0),
+        coverImage: coverImage,
+        status: book.status || null,
+        academicDistribution: Array.isArray(book.academicDistribution) ? book.academicDistribution : [],
+        createdAt: book.createdAt || null,
+        updatedAt: book.updatedAt || null,
+    };
+};
 
 const formatCartResponse = (cartDoc) => {
     const data = cartDoc.toObject ? cartDoc.toObject() : cartDoc;
 
     const items = (data.items || []).map((item) => {
         const book = item.bookId || {};
-        const bookDetails = buildBookDetails(book, item.bookId);
+        const bookSource = item.bookSource || 'book';
+        const bookDetails = buildBookDetails(book, item.bookId, bookSource);
         const quantity = Number(item.quantity || 0);
         const itemType = item.itemType || 'buy';
-        const unitPrice =
-            itemType === 'sell'
-                ? getBuybackUnitValue(book)
-                : Number(item.priceSnapshot || book.sellingPrice || 0);
+        
+        // For sell items with student books, use priceSnapshot directly
+        // For buy items, use sellingPrice from priceSnapshot or book
+        // For sell items with regular books, use buyback calculation
+        let unitPrice = 0;
+        if (itemType === 'sell') {
+            if (bookSource === 'student-book') {
+                unitPrice = Number(item.priceSnapshot || book.adminSuggestedPrice || book.estimatedEarningPrice || 0);
+            } else {
+                unitPrice = getBuybackUnitValue(book);
+            }
+        } else {
+            unitPrice = Number(item.priceSnapshot || book.sellingPrice || 0);
+        }
+
+        // Get cover image based on book source
+        let coverImage = null;
+        if (bookSource === 'student-book') {
+            // For student books, get first image from images array
+            if (Array.isArray(book.images) && book.images.length > 0) {
+                coverImage = getImagekitUrl(book.images[0]);
+            }
+        } else {
+            // For regular books, use coverImage field
+            coverImage = getBookImageUrl(book.coverImage) || null;
+        }
 
         return {
             itemType,
@@ -61,14 +129,14 @@ const formatCartResponse = (cartDoc) => {
             book: bookDetails,
             title: book.title || null,
             author: book.author || null,
-            coverImage: book.coverImage || null,
+            coverImage: coverImage,
             bookType: book.bookType || null,
             language: book.language || null,
             edition: book.edition || null,
             quantity,
             unitPrice,
             lineTotal: unitPrice * quantity,
-            stock: Number(book.stock || 0),
+            stock: bookSource === 'student-book' ? Number(book.quantity || 0) : Number(book.stock || 0),
             buybackPercentage: Number(item.buybackPercentageSnapshot || book.buybackPercentage || 0),
         };
     });
@@ -121,6 +189,51 @@ const populateCart = async (cartId) => {
     return Cart.findById(cartId).populate('items.bookId', CART_BOOK_POPULATE_FIELDS);
 };
 
+const populateCartWithMixedSources = async (cart) => {
+    // Fetch books from both Book and StudentBook collections based on bookSource
+    if (!cart || !cart.items) {
+        return cart;
+    }
+
+    const populatedItems = await Promise.all(
+        cart.items.map(async (item) => {
+            const bookSource = item.bookSource || 'book';
+            let book = null;
+
+            if (bookSource === 'student-book') {
+                book = await StudentBook.findById(item.bookId).select(STUDENT_BOOK_POPULATE_FIELDS);
+            } else {
+                book = await Book.findById(item.bookId).select(CART_BOOK_POPULATE_FIELDS);
+            }
+
+            return {
+                ...item.toObject ? item.toObject() : item,
+                bookId: book || item.bookId, // If book not found, keep the original ID
+            };
+        }),
+    );
+
+    return {
+        ...cart.toObject ? cart.toObject() : cart,
+        items: populatedItems,
+    };
+};
+
+const getBookByIdAndSource = async (bookId, bookSource) => {
+    if (bookSource === 'student-book') {
+        return StudentBook.findOne({
+            _id: bookId,
+            deletedAt: null,
+            adminStatus: 'accepted',
+        });
+    }
+    return Book.findOne({
+        _id: bookId,
+        deletedAt: null,
+        status: 'Active',
+    });
+};
+
 const addItemToCart = async (req, res, itemType) => {
     try {
         const studentId = req.user.id;
@@ -151,16 +264,39 @@ const addItemToCart = async (req, res, itemType) => {
             });
         }
 
-        const book = await Book.findOne({
-            _id: bookId,
-            deletedAt: null,
-            status: 'Active',
-        });
+        let book;
+        let bookSource = 'book';
+
+        if (itemType === 'sell') {
+            // For sell items, try StudentBook first (exchange listings), then fallback to Book (trade-in)
+            book = await StudentBook.findOne({
+                _id: bookId,
+                deletedAt: null,
+                adminStatus: 'accepted',
+            });
+            if (book) {
+                bookSource = 'student-book';
+            } else {
+                // Fallback to regular Book for trade-in
+                book = await Book.findOne({
+                    _id: bookId,
+                    deletedAt: null,
+                    status: 'Active',
+                });
+            }
+        } else {
+            // For buy items, only look in Book collection
+            book = await Book.findOne({
+                _id: bookId,
+                deletedAt: null,
+                status: 'Active',
+            });
+        }
 
         if (!book) {
             return res.status(status.NotFound).json({
                 success: false,
-                message: 'Book not found',
+                message: itemType === 'sell' ? 'Exchange or trade-in book not found' : 'Book not found',
             });
         }
 
@@ -179,46 +315,72 @@ const addItemToCart = async (req, res, itemType) => {
                 });
             }
         } else {
-            if (!book.tradeInEnabled || Number(book.buybackPercentage || 0) <= 0) {
-                return res.status(status.BadRequest).json({
-                    success: false,
-                    message: 'This book is not enabled for trade-in',
-                });
+            if (bookSource === 'student-book') {
+                // Validate student book exchange requirements
+                if (!book.exchangeEnabled) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'This book is not enabled for exchange',
+                    });
+                }
+                if (qty > Number(book.quantity || 0)) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: `Only ${book.quantity} units available for exchange`,
+                    });
+                }
+            } else {
+                // Validate regular book trade-in requirements
+                if (!book.tradeInEnabled || Number(book.buybackPercentage || 0) <= 0) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'This book is not enabled for trade-in',
+                    });
+                }
             }
         }
 
         const cart = await getCartForStudent(studentId);
         const existingItemIndex = cart.items.findIndex(
-            (item) => String(item.bookId) === String(bookId) && (item.itemType || 'buy') === itemType,
+            (item) => String(item.bookId) === String(bookId) && (item.itemType || 'buy') === itemType && (item.bookSource || 'book') === bookSource,
         );
+
+        const priceToSnapshot = bookSource === 'student-book'
+            ? Number(book.adminSuggestedPrice || book.estimatedEarningPrice || 0)
+            : Number(book.sellingPrice || 0);
 
         if (existingItemIndex > -1) {
             const nextQuantity = cart.items[existingItemIndex].quantity + qty;
+            const maxQty = bookSource === 'student-book' ? Number(book.quantity || 0) : Number(book.stock || 0);
 
-            if (itemType === 'buy' && nextQuantity > book.stock) {
+            if (nextQuantity > maxQty) {
                 return res.status(status.BadRequest).json({
                     success: false,
-                    message: `Only ${book.stock} units available in stock`,
+                    message: `Only ${maxQty} units available`,
                 });
             }
 
             cart.items[existingItemIndex].quantity = nextQuantity;
-            cart.items[existingItemIndex].priceSnapshot = Number(book.sellingPrice || 0);
-            cart.items[existingItemIndex].buybackPercentageSnapshot = Number(book.buybackPercentage || 0);
+            cart.items[existingItemIndex].priceSnapshot = priceToSnapshot;
+            cart.items[existingItemIndex].bookSource = bookSource;
             cart.items[existingItemIndex].itemType = itemType;
+            if (bookSource === 'book') {
+                cart.items[existingItemIndex].buybackPercentageSnapshot = Number(book.buybackPercentage || 0);
+            }
         } else {
             cart.items.push({
                 itemType,
                 bookId,
+                bookSource,
                 quantity: qty,
-                priceSnapshot: Number(book.sellingPrice || 0),
-                buybackPercentageSnapshot: Number(book.buybackPercentage || 0),
+                priceSnapshot: priceToSnapshot,
+                buybackPercentageSnapshot: bookSource === 'student-book' ? 0 : Number(book.buybackPercentage || 0),
             });
         }
 
         await cart.save();
 
-        const populatedCart = await populateCart(cart._id);
+        const populatedCart = await populateCartWithMixedSources(cart);
 
         return res.status(status.OK).json({
             success: true,
@@ -264,22 +426,19 @@ const updateItemQuantity = async (req, res, itemType) => {
             });
         }
 
-        const itemIndex = cart.items.findIndex(
+        const cartItem = cart.items.find(
             (item) => String(item.bookId) === String(bookId) && (item.itemType || 'buy') === itemType,
         );
 
-        if (itemIndex === -1) {
+        if (!cartItem) {
             return res.status(status.NotFound).json({
                 success: false,
                 message: itemType === 'buy' ? 'Book not found in cart' : 'Book not found in trade-in cart',
             });
         }
 
-        const book = await Book.findOne({
-            _id: bookId,
-            deletedAt: null,
-            status: 'Active',
-        });
+        const bookSource = cartItem.bookSource || 'book';
+        const book = await getBookByIdAndSource(bookId, bookSource);
 
         if (!book) {
             return res.status(status.NotFound).json({
@@ -288,28 +447,36 @@ const updateItemQuantity = async (req, res, itemType) => {
             });
         }
 
-        if (itemType === 'buy' && qty > book.stock) {
+        const maxQty = bookSource === 'student-book' ? Number(book.quantity || 0) : Number(book.stock || 0);
+        if (qty > maxQty) {
             return res.status(status.BadRequest).json({
                 success: false,
-                message: `Only ${book.stock} units available in stock`,
+                message: `Only ${maxQty} units available`,
             });
         }
 
-        if (itemType === 'sell' && (!book.tradeInEnabled || Number(book.buybackPercentage || 0) <= 0)) {
+        if (itemType === 'sell' && bookSource === 'book' && (!book.tradeInEnabled || Number(book.buybackPercentage || 0) <= 0)) {
             return res.status(status.BadRequest).json({
                 success: false,
                 message: 'This book is not enabled for trade-in',
             });
         }
 
+        const priceToSnapshot = bookSource === 'student-book'
+            ? Number(book.adminSuggestedPrice || book.estimatedEarningPrice || 0)
+            : Number(book.sellingPrice || 0);
+
+        const itemIndex = cart.items.indexOf(cartItem);
         cart.items[itemIndex].quantity = qty;
-        cart.items[itemIndex].priceSnapshot = Number(book.sellingPrice || 0);
-        cart.items[itemIndex].buybackPercentageSnapshot = Number(book.buybackPercentage || 0);
+        cart.items[itemIndex].priceSnapshot = priceToSnapshot;
         cart.items[itemIndex].itemType = itemType;
+        if (bookSource === 'book') {
+            cart.items[itemIndex].buybackPercentageSnapshot = Number(book.buybackPercentage || 0);
+        }
 
         await cart.save();
 
-        const populatedCart = await populateCart(cart._id);
+        const populatedCart = await populateCartWithMixedSources(cart);
 
         return res.status(status.OK).json({
             success: true,
@@ -345,21 +512,33 @@ const removeItemFromCart = async (req, res, itemType) => {
             });
         }
 
-        const previousLength = cart.items.length;
-        cart.items = cart.items.filter(
-            (item) => !(String(item.bookId) === String(bookId) && (item.itemType || 'buy') === itemType),
+        // Find the item to be removed and infer its source from the cart entry itself.
+        const itemToRemove = cart.items.find(
+            (item) => String(item.bookId) === String(bookId) && (item.itemType || 'buy') === itemType,
         );
 
-        if (previousLength === cart.items.length) {
+        if (!itemToRemove) {
             return res.status(status.NotFound).json({
                 success: false,
                 message: itemType === 'buy' ? 'Book not found in cart' : 'Book not found in trade-in cart',
             });
         }
 
+        const itemBookSource = itemToRemove.bookSource || 'book';
+
+        // Permanently delete StudentBook exchange listings when removed from sell cart
+        if (itemType === 'sell' && (itemToRemove.bookSource || 'book') === 'student-book') {
+            await StudentBook.deleteOne({ _id: bookId });
+        }
+
+        // Remove from cart
+        cart.items = cart.items.filter(
+            (item) => !(String(item.bookId) === String(bookId) && (item.itemType || 'buy') === itemType && (item.bookSource || 'book') === itemBookSource),
+        );
+
         await cart.save();
 
-        const populatedCart = await populateCart(cart._id);
+        const populatedCart = await populateCartWithMixedSources(cart);
 
         return res.status(status.OK).json({
             success: true,
@@ -381,11 +560,13 @@ const generateTradeOrderId = async () => {
 };
 
 exports.addToCart = async (req, res) => addItemToCart(req, res, 'buy');
+
 exports.addSellBookToCart = async (req, res) => addItemToCart(req, res, 'sell');
+
 exports.getMyCart = async (req, res) => {
     try {
         const studentId = req.user.id;
-        const cart = await Cart.findOne({ studentId }).populate('items.bookId', CART_BOOK_POPULATE_FIELDS);
+        const cart = await Cart.findOne({ studentId });
 
         if (!cart) {
             return res.status(status.OK).json({
@@ -405,9 +586,12 @@ exports.getMyCart = async (req, res) => {
             });
         }
 
+        // Populate cart items from both Book and StudentBook collections
+        const populatedCart = await populateCartWithMixedSources(cart);
+
         return res.status(status.OK).json({
             success: true,
-            data: formatCartResponse(cart),
+            data: formatCartResponse(populatedCart),
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
@@ -477,9 +661,17 @@ exports.clearCart = async (req, res) => {
 exports.checkoutCart = async (req, res) => {
     try {
         const studentId = req.user.id;
-        const { notes } = req.body || {};
+        const { notes, addressId, shippingAddress, shippingCharge } = req.body || {};
+        const shippingChargeValue = Number(shippingCharge || 0);
 
-        const cart = await Cart.findOne({ studentId }).populate('items.bookId', CART_BOOK_POPULATE_FIELDS);
+        if (!Number.isFinite(shippingChargeValue) || shippingChargeValue < 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid shippingCharge',
+            });
+        }
+
+        const cart = await Cart.findOne({ studentId });
 
         if (!cart || !cart.items.length) {
             return res.status(status.BadRequest).json({
@@ -488,7 +680,8 @@ exports.checkoutCart = async (req, res) => {
             });
         }
 
-        const cartData = formatCartResponse(cart);
+        const populatedCart = await populateCartWithMixedSources(cart);
+        const cartData = formatCartResponse(populatedCart);
         const buyItems = cartData.items.filter((item) => item.itemType === 'buy');
         const sellItems = cartData.items.filter((item) => item.itemType === 'sell');
 
@@ -536,27 +729,67 @@ exports.checkoutCart = async (req, res) => {
         }
 
         for (const item of sellItems) {
-            const book = await Book.findOne({
-                _id: item.bookId,
-                deletedAt: null,
-                status: 'Active',
+            const sellBookId = item.bookId && item.bookId._id ? item.bookId._id : item.bookId;
+            const cartItem = populatedCart.items.find((ci) => {
+                const cartItemBookId = ci.bookId && ci.bookId._id ? ci.bookId._id : ci.bookId;
+                return String(cartItemBookId) === String(sellBookId) && (ci.itemType || 'buy') === 'sell';
             });
+
+            let bookSource = cartItem?.bookSource || 'book';
+            let book = null;
+
+            if (bookSource === 'student-book') {
+                book = cartItem?.bookId && cartItem.bookId._id
+                    ? cartItem.bookId
+                    : await StudentBook.findOne({
+                        _id: sellBookId,
+                        deletedAt: null,
+                        adminStatus: 'accepted',
+                    });
+            } else {
+                book = cartItem?.bookId && cartItem.bookId._id
+                    ? cartItem.bookId
+                    : await getBookByIdAndSource(sellBookId, 'book');
+
+                // If the cart item was created before bookSource existed, prefer StudentBook when it exists.
+                if (!book) {
+                    const studentBook = await StudentBook.findOne({
+                        _id: sellBookId,
+                        deletedAt: null,
+                        adminStatus: 'accepted',
+                    });
+
+                    if (studentBook) {
+                        bookSource = 'student-book';
+                        book = studentBook;
+                    }
+                }
+            }
 
             if (!book) {
                 return res.status(status.NotFound).json({
                     success: false,
-                    message: `Trade-in book not found: ${item.title}`,
+                    message: `${bookSource === 'student-book' ? 'Exchange' : 'Trade-in'} book not found: ${item.title || cartItem?.title || 'Unknown book'}`,
                 });
             }
 
-            if (!book.tradeInEnabled || Number(book.buybackPercentage || 0) <= 0) {
-                return res.status(status.BadRequest).json({
-                    success: false,
-                    message: `Trade-in is disabled for ${book.title}`,
-                });
+            if (bookSource === 'book') {
+                if (!book.tradeInEnabled || Number(book.buybackPercentage || 0) <= 0) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: `Trade-in is disabled for ${book.title}`,
+                    });
+                }
+            } else {
+                if (!book.exchangeEnabled) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: `Exchange is disabled for ${book.title}`,
+                    });
+                }
             }
 
-            bookUpdates.push({ book, delta: item.quantity });
+            bookUpdates.push({ book, delta: bookSource === 'student-book' ? -item.quantity : item.quantity, bookSource });
             sellOrderItems.push({
                 bookId: book._id,
                 title: book.title,
@@ -564,11 +797,45 @@ exports.checkoutCart = async (req, res) => {
                 unitPrice: item.unitPrice,
                 lineTotal: item.lineTotal,
                 itemType: 'sell',
-                buybackPercentage: item.buybackPercentage,
+                bookSource,
+                buybackPercentage: bookSource === 'book' ? item.buybackPercentage : 0,
             });
         }
 
+        let addressSnapshot = null;
+        let usedAddressId = null;
+
+        if (addressId) {
+            if (!mongoose.Types.ObjectId.isValid(addressId)) {
+                return res.status(status.BadRequest).json({ success: false, message: 'Invalid addressId' });
+            }
+            const addr = await Address.findOne({ _id: addressId, studentId, deletedAt: null });
+            if (!addr) {
+                return res.status(status.NotFound).json({ success: false, message: 'Address not found' });
+            }
+            usedAddressId = addr._id;
+            addressSnapshot = {
+                fullName: addr.fullName,
+                phone: addr.phone,
+                label: addr.label,
+                addressLine1: addr.addressLine1,
+                addressLine2: addr.addressLine2,
+                city: addr.city,
+                state: addr.state,
+                country: addr.country,
+                pincode: addr.pincode,
+            };
+        } else if (shippingAddress) {
+            // allow simple string or object
+            if (typeof shippingAddress === 'string') {
+                addressSnapshot = { addressLine1: shippingAddress };
+            } else if (typeof shippingAddress === 'object') {
+                addressSnapshot = shippingAddress;
+            }
+        }
+
         const tradeOrderId = await generateTradeOrderId();
+        const payableAmountWithShipping = Number(cartData.payableAmount || 0) + shippingChargeValue;
 
         const tradeOrder = await TradeOrder.create({
             tradeOrderId,
@@ -577,15 +844,34 @@ exports.checkoutCart = async (req, res) => {
             sellItems: sellOrderItems,
             buySubtotal: cartData.buySubtotal,
             sellCredit: cartData.sellCredit,
-            payableAmount: cartData.payableAmount,
+            payableAmount: payableAmountWithShipping,
+            shippingCharge: shippingChargeValue,
             status: 'Completed',
             notes: notes || '',
+            addressId: usedAddressId,
+            shippingAddress: addressSnapshot,
         });
 
         for (const update of bookUpdates) {
-            update.book.stock = Number(update.book.stock || 0) + update.delta;
-            if (update.book.stock < 0) {
-                update.book.stock = 0;
+            if (update.bookSource === 'student-book') {
+                const previousQuantity = Number(update.book.quantity || 0);
+                const nextQuantity = Math.max(previousQuantity + update.delta, 0);
+
+                if (nextQuantity === 0) {
+                    await StudentBook.deleteOne({ _id: update.book._id });
+                    continue;
+                } else if (nextQuantity < previousQuantity) {
+                    update.book.quantity = nextQuantity;
+                    update.book.saleStatus = 'partially_sold';
+                } else {
+                    update.book.quantity = nextQuantity;
+                    update.book.saleStatus = 'available';
+                }
+            } else {
+                update.book.stock = Number(update.book.stock || 0) + update.delta;
+                if (update.book.stock < 0) {
+                    update.book.stock = 0;
+                }
             }
             await update.book.save();
         }
@@ -597,10 +883,16 @@ exports.checkoutCart = async (req, res) => {
             success: true,
             message: 'Checkout completed successfully',
             data: {
+                orderId: tradeOrder.tradeOrderId,
                 tradeOrderId: tradeOrder.tradeOrderId,
+                studentId,
                 buySubtotal: tradeOrder.buySubtotal,
                 sellCredit: tradeOrder.sellCredit,
                 payableAmount: tradeOrder.payableAmount,
+                totalAmount: tradeOrder.payableAmount,
+                shippingCharge: tradeOrder.shippingCharge,
+                addressId: tradeOrder.addressId,
+                shippingAddress: tradeOrder.shippingAddress,
                 buyItems: tradeOrder.buyItems,
                 sellItems: tradeOrder.sellItems,
             },

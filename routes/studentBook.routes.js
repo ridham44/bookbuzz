@@ -9,7 +9,20 @@ const upload = require('../utils/multer');
 
 router.post('/', auth, authorize('student'), upload.array('images', 4), validation.validateCreateStudentBook, controller.createStudentBook);
 
+router.post(
+    '/bundle',
+    auth,
+    authorize('student'),
+    upload.array('images', 40),
+    validation.validateCreateStudentBookBundle,
+    controller.createStudentBookBundle,
+);
+
 router.get('/my-books', auth, authorize('student'), controller.getMyStudentBooks);
+
+router.get('/bundles', auth, authorize('student'), controller.getMyStudentBookBundles);
+
+router.get('/bundles/:id', auth, authorize('student'), controller.getMyStudentBookBundleById);
 
 router.get('/my-books/:id', auth, authorize('student'), controller.getMyStudentBookById);
 

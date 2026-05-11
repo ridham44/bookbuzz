@@ -76,6 +76,11 @@ const tradeOrderSchema = new mongoose.Schema(
             default: 0,
             min: 0,
         },
+        shippingCharge: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
         status: {
             type: String,
             enum: ['Pending', 'Completed', 'Cancelled'],
@@ -85,6 +90,22 @@ const tradeOrderSchema = new mongoose.Schema(
             type: String,
             trim: true,
             default: '',
+        },
+        addressId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Address',
+            default: null,
+        },
+        shippingAddress: {
+            fullName: { type: String, trim: true },
+            phone: { type: String, trim: true },
+            label: { type: String, trim: true },
+            addressLine1: { type: String, trim: true },
+            addressLine2: { type: String, trim: true },
+            city: { type: String, trim: true },
+            state: { type: String, trim: true },
+            country: { type: String, trim: true },
+            pincode: { type: String, trim: true },
         },
         deletedAt: {
             type: Date,

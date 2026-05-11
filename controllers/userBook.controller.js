@@ -1,4 +1,7 @@
 const Book = require('../models/book.model');
+const Branch = require('../models/branch.model');
+const Department = require('../models/department.model');
+const College = require('../models/college.model');
 const Student = require('../models/student.model');
 const status = require('../utils/statusCodes');
 const { getBookImageUrl } = require('../utils/imageUrl');
@@ -10,6 +13,9 @@ exports.getPublicBooks = async (req, res) => {
             bookType,
             language,
             publisherId,
+            universityId,
+            collegeId,
+            departmentId,
             branchId,
             semester,
             minPrice,
@@ -52,23 +58,107 @@ exports.getPublicBooks = async (req, res) => {
             ];
         }
 
-        if (branchId) {
+        let resolvedBranchIds = null;
+
+        if (universityId || collegeId || departmentId || branchId) {
+            let allowedDepartmentIds = null;
+
+            if (collegeId || universityId) {
+                let collegeIds = [];
+
+                if (collegeId) {
+                    collegeIds = [collegeId];
+                } else {
+                    const colleges = await College.find({
+                        universityId,
+                        deletedAt: null,
+                    }).select('_id');
+                    collegeIds = colleges.map((college) => college._id);
+                }
+
+                if (!collegeIds.length) {
+                    return res.status(status.OK).json({
+                        success: true,
+                        data: [],
+                        pagination: null,
+                        total: 0,
+                    });
+                }
+
+                const departments = await Department.find({
+                    collegeId: { $in: collegeIds },
+                    deletedAt: null,
+                }).select('_id');
+
+                allowedDepartmentIds = departments.map((department) => String(department._id));
+
+                if (!allowedDepartmentIds.length) {
+                    return res.status(status.OK).json({
+                        success: true,
+                        data: [],
+                        pagination: null,
+                        total: 0,
+                    });
+                }
+            }
+
+            if (departmentId) {
+                if (allowedDepartmentIds) {
+                    if (!allowedDepartmentIds.includes(String(departmentId))) {
+                        return res.status(status.OK).json({
+                            success: true,
+                            data: [],
+                            pagination: null,
+                            total: 0,
+                        });
+                    }
+                    allowedDepartmentIds = [String(departmentId)];
+                } else {
+                    allowedDepartmentIds = [String(departmentId)];
+                }
+            }
+
+            const branchFilter = {
+                deletedAt: null,
+            };
+
+            if (branchId) {
+                branchFilter._id = branchId;
+            }
+
+            if (allowedDepartmentIds) {
+                branchFilter.departmentId = { $in: allowedDepartmentIds };
+            }
+
+            const branches = await Branch.find(branchFilter).select('_id');
+            resolvedBranchIds = branches.map((branch) => String(branch._id));
+
+            if (!resolvedBranchIds.length) {
+                return res.status(status.OK).json({
+                    success: true,
+                    data: [],
+                    pagination: null,
+                    total: 0,
+                });
+            }
+
             filter.academicDistribution = {
                 $elemMatch: {
-                    branchId,
+                    branchId: { $in: resolvedBranchIds },
                 },
             };
         }
 
         let books = await Book.find(filter).sort({ createdAt: -1 });
 
-        if (branchId && semester) {
+        if ((branchId || resolvedBranchIds) && semester) {
             const semesterNumber = Number(semester);
+            const branchIdsSet = new Set((resolvedBranchIds || [String(branchId)]).map(String));
 
             books = books.filter((book) =>
                 book.academicDistribution.some(
                     (dist) =>
-                        String(dist.branchId) === String(branchId) &&
+                        branchIdsSet.has(String(dist.branchId)) &&
                         (!dist.semesters || dist.semesters.length === 0 || dist.semesters.includes(semesterNumber)),
                 ),
             );

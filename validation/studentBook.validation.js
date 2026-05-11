@@ -1,8 +1,26 @@
 const mongoose = require('mongoose');
 const status = require('../utils/statusCodes');
 const Branch = require('../models/branch.model');
+const University = require('../models/university.model');
+const College = require('../models/college.model');
 
 const isbnRegex = /^(?:\d{10}|\d{13}|(?:\d[-\s]?){9,12}\d)$/;
+
+const parseBooleanValue = (value) => {
+    if (value === true || value === false) {
+        return value;
+    }
+
+    if (value === 'true') {
+        return true;
+    }
+
+    if (value === 'false') {
+        return false;
+    }
+
+    return null;
+};
 
 const parseAcademicDistribution = (academicDistribution) => {
     if (!academicDistribution) {
@@ -111,6 +129,49 @@ const validateAcademicDistributionData = async (academicDistribution) => {
     };
 };
 
+const validateAcademicIds = async ({ universityId, collegeId, branchId, semester }) => {
+    if (universityId !== undefined && universityId !== null && universityId !== '') {
+        if (!mongoose.Types.ObjectId.isValid(universityId)) {
+            return { success: false, message: 'Invalid universityId' };
+        }
+
+        const university = await University.findById(universityId);
+        if (!university || university.deletedAt !== null) {
+            return { success: false, message: 'Invalid universityId' };
+        }
+    }
+
+    if (collegeId !== undefined && collegeId !== null && collegeId !== '') {
+        if (!mongoose.Types.ObjectId.isValid(collegeId)) {
+            return { success: false, message: 'Invalid collegeId' };
+        }
+
+        const college = await College.findById(collegeId);
+        if (!college || college.deletedAt !== null) {
+            return { success: false, message: 'Invalid collegeId' };
+        }
+    }
+
+    if (branchId !== undefined && branchId !== null && branchId !== '') {
+        if (!mongoose.Types.ObjectId.isValid(branchId)) {
+            return { success: false, message: 'Invalid branchId' };
+        }
+
+        const branch = await Branch.findById(branchId);
+        if (!branch || branch.deletedAt !== null) {
+            return { success: false, message: 'Invalid branchId' };
+        }
+    }
+
+    if (semester !== undefined && semester !== null && semester !== '') {
+        if (isNaN(semester) || Number(semester) < 1) {
+            return { success: false, message: 'Semester must be a valid positive number' };
+        }
+    }
+
+    return { success: true };
+};
+
 exports.validateCreateStudentBook = async (req, res, next) => {
     try {
         const {
@@ -125,6 +186,12 @@ exports.validateCreateStudentBook = async (req, res, next) => {
             quantity,
             description,
             userBookStatus,
+            exchangeEnabled,
+            universityId,
+            collegeId,
+            branchId,
+            semester,
+            estimatedEarningPrice,
             academicDistribution,
         } = req.body;
 
@@ -198,10 +265,33 @@ exports.validateCreateStudentBook = async (req, res, next) => {
             });
         }
 
-        if (userBookStatus && !['sell', 'not_sell'].includes(userBookStatus)) {
+        if (estimatedEarningPrice !== undefined && (isNaN(estimatedEarningPrice) || Number(estimatedEarningPrice) < 0)) {
             return res.status(status.BadRequest).json({
                 success: false,
-                message: 'User book status must be either sell or not_sell',
+                message: 'estimatedEarningPrice must be a valid positive number',
+            });
+        }
+
+        if (userBookStatus && !['sell', 'not_sell','exchange'].includes(userBookStatus)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'User book status must be either sell or not_sell or exchange',
+            });
+        }
+
+        if (exchangeEnabled !== undefined && parseBooleanValue(exchangeEnabled) === null) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'exchangeEnabled must be a boolean',
+            });
+        }
+
+        const academicIdValidation = await validateAcademicIds({ universityId, collegeId, branchId, semester });
+
+        if (!academicIdValidation.success) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: academicIdValidation.message,
             });
         }
 
@@ -229,6 +319,17 @@ exports.validateCreateStudentBook = async (req, res, next) => {
         }
 
         req.body.academicDistribution = academicValidation.data;
+        if (exchangeEnabled !== undefined) {
+            req.body.exchangeEnabled = parseBooleanValue(exchangeEnabled);
+        }
+
+        if (semester !== undefined && semester !== null && semester !== '') {
+            req.body.semester = Number(semester);
+        }
+
+        if (estimatedEarningPrice !== undefined) {
+            req.body.estimatedEarningPrice = Number(estimatedEarningPrice);
+        }
 
         return next();
     } catch (error) {
@@ -252,6 +353,12 @@ exports.validateUpdateStudentBook = async (req, res, next) => {
             originalPrice,
             quantity,
             description,
+            exchangeEnabled,
+            universityId,
+            collegeId,
+            branchId,
+            semester,
+            estimatedEarningPrice,
             academicDistribution,
         } = req.body;
 
@@ -325,6 +432,29 @@ exports.validateUpdateStudentBook = async (req, res, next) => {
             });
         }
 
+        if (estimatedEarningPrice !== undefined && (isNaN(estimatedEarningPrice) || Number(estimatedEarningPrice) < 0)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'estimatedEarningPrice must be a valid positive number',
+            });
+        }
+
+        if (exchangeEnabled !== undefined && parseBooleanValue(exchangeEnabled) === null) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'exchangeEnabled must be a boolean',
+            });
+        }
+
+        const academicIdValidation = await validateAcademicIds({ universityId, collegeId, branchId, semester });
+
+        if (!academicIdValidation.success) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: academicIdValidation.message,
+            });
+        }
+
         if (req.files && req.files.length > 4) {
             return res.status(status.BadRequest).json({
                 success: false,
@@ -343,6 +473,18 @@ exports.validateUpdateStudentBook = async (req, res, next) => {
 
         if (academicDistribution !== undefined) {
             req.body.academicDistribution = academicValidation.data;
+        }
+
+        if (exchangeEnabled !== undefined) {
+            req.body.exchangeEnabled = parseBooleanValue(exchangeEnabled);
+        }
+
+        if (semester !== undefined && semester !== null && semester !== '') {
+            req.body.semester = Number(semester);
+        }
+
+        if (estimatedEarningPrice !== undefined) {
+            req.body.estimatedEarningPrice = Number(estimatedEarningPrice);
         }
 
         return next();
@@ -371,6 +513,189 @@ exports.validateChangeStudentBookStatus = (req, res, next) => {
                 message: 'User book status must be either sell or not_sell',
             });
         }
+
+        return next();
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.validateCreateStudentBookBundle = async (req, res, next) => {
+    try {
+        let books = req.body.books;
+
+        if (!books) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'books is required',
+            });
+        }
+
+        if (typeof books === 'string') {
+            try {
+                books = JSON.parse(books);
+            } catch (error) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'books must be a valid JSON array',
+                });
+            }
+        }
+
+        if (!Array.isArray(books) || books.length === 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'books must be a non-empty array',
+            });
+        }
+
+        if (!req.files || req.files.length === 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'At least one image is required for bundle upload',
+            });
+        }
+
+        const normalizedBooks = [];
+
+        for (let i = 0; i < books.length; i++) {
+            const book = books[i] || {};
+
+            if (!book.title || !String(book.title).trim()) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `title is required for books[${i}]`,
+                });
+            }
+
+            if (!book.author || !String(book.author).trim()) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `author is required for books[${i}]`,
+                });
+            }
+
+            if (book.quantity === undefined || book.quantity === null || isNaN(book.quantity) || Number(book.quantity) < 1) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `quantity must be at least 1 for books[${i}]`,
+                });
+            }
+
+            if (book.isbn && !isbnRegex.test(String(book.isbn).replace(/[-\s]/g, ''))) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `Invalid ISBN format for books[${i}]`,
+                });
+            }
+
+            if (book.originalPrice !== undefined && (isNaN(book.originalPrice) || Number(book.originalPrice) < 0)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `originalPrice must be a valid positive number for books[${i}]`,
+                });
+            }
+
+            if (book.estimatedEarningPrice !== undefined && (isNaN(book.estimatedEarningPrice) || Number(book.estimatedEarningPrice) < 0)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `estimatedEarningPrice must be a valid positive number for books[${i}]`,
+                });
+            }
+
+            if (book.userBookStatus && !['sell', 'not_sell', 'exchange'].includes(book.userBookStatus)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `userBookStatus must be either sell, not_sell or exchange for books[${i}]`,
+                });
+            }
+
+            const parsedExchangeEnabled =
+                book.exchangeEnabled !== undefined ? parseBooleanValue(book.exchangeEnabled) : false;
+
+            if (book.exchangeEnabled !== undefined && parsedExchangeEnabled === null) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `exchangeEnabled must be a boolean for books[${i}]`,
+                });
+            }
+
+            const academicIdValidation = await validateAcademicIds({
+                universityId: book.universityId,
+                collegeId: book.collegeId,
+                branchId: book.branchId,
+                semester: book.semester,
+            });
+
+            if (!academicIdValidation.success) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `${academicIdValidation.message} for books[${i}]`,
+                });
+            }
+
+            const academicValidation = await validateAcademicDistributionData(book.academicDistribution);
+
+            if (!academicValidation.success) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `${academicValidation.message} for books[${i}]`,
+                });
+            }
+
+            const imageIndexes = Array.isArray(book.imageIndexes) ? book.imageIndexes : [];
+
+            if (!imageIndexes.length) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `imageIndexes is required for books[${i}]`,
+                });
+            }
+
+            if (imageIndexes.length > 4) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `Maximum 4 images are allowed for books[${i}]`,
+                });
+            }
+
+            const normalizedIndexes = imageIndexes.map(Number);
+
+            if (normalizedIndexes.some((index) => !Number.isInteger(index) || index < 0 || index >= req.files.length)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `Invalid imageIndexes for books[${i}]`,
+                });
+            }
+
+            normalizedBooks.push({
+                title: String(book.title).trim(),
+                author: String(book.author).trim(),
+                universityId: book.universityId || null,
+                collegeId: book.collegeId || null,
+                branchId: book.branchId || null,
+                semester: book.semester !== undefined && book.semester !== null && book.semester !== '' ? Number(book.semester) : null,
+                publisherName: book.publisherName || '',
+                isbn: book.isbn || '',
+                bookType: book.bookType || 'Old Book',
+                language: book.language || '',
+                edition: book.edition || '',
+                originalPrice: book.originalPrice !== undefined ? Number(book.originalPrice) : 0,
+                estimatedEarningPrice:
+                    book.estimatedEarningPrice !== undefined ? Number(book.estimatedEarningPrice) : 0,
+                quantity: Number(book.quantity),
+                description: book.description || '',
+                academicDistribution: academicValidation.data,
+                userBookStatus: book.userBookStatus || 'sell',
+                exchangeEnabled: parsedExchangeEnabled,
+                imageIndexes: normalizedIndexes,
+            });
+        }
+
+        req.body.books = normalizedBooks;
 
         return next();
     } catch (error) {

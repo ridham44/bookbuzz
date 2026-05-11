@@ -93,6 +93,186 @@ country: <string> (optional, filter by country)
 }
 ```
 
+  ### 5A. Get Order History (My Orders)
+  **Endpoint:** `GET /api/users/trade-orders/my`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Description:** Fetch trade orders (buy/sell) placed by the logged-in student. Returns buy/sell items and order totals.
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "_id": "64abc...",
+        "tradeOrderId": "TRD-2026-0001",
+        "buyItems": [
+          {
+            "bookId": "69d656cf5b0f13d66837e5e0",
+            "book": {
+              "_id": "69d656cf5b0f13d66837e5e0",
+              "title": "CODING NINJA TETING",
+              "author": "TESTING BOOK",
+              "coverImage": "https://ik.imagekit.io/your_imagekit_id/books/punakha-dzong-1775654603540.jpg"
+            },
+            "quantity": 1,
+            "unitPrice": 2400,
+            "lineTotal": 2400
+          }
+        ],
+        "sellItems": [],
+        "buySubtotal": 2400,
+        "sellCredit": 0,
+        "payableAmount": 2440,
+        "shippingCharge": 40,
+        "status": "Completed",
+        "createdAt": "2026-05-08T12:00:00Z"
+      }
+    ]
+  }
+  ```
+
+  ---
+
+  ### 5B. Get Order By ID
+  **Endpoint:** `GET /api/users/trade-orders/:id`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Description:** Fetch a single trade order by its MongoDB `_id`. Use this when opening one order from order history.
+
+  **URL Parameters:**
+  ```
+  id: <trade_order_id> (MongoDB ObjectId)
+  ```
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "_id": "64abc...",
+      "tradeOrderId": "TRD-2026-0001",
+      "studentId": "69fdd...",
+      "addressId": {
+        "_id": "507f1f77bcf86cd799439099",
+        "label": "Home",
+        "fullName": "John Doe",
+        "phone": "9876543210",
+        "addressLine1": "123, Main Street",
+        "addressLine2": "Near Central Park",
+        "city": "Mumbai",
+        "state": "Maharashtra",
+        "country": "India",
+        "pincode": "400001",
+        "isDefault": true
+      },
+      "shippingAddress": {
+        "fullName": "John Doe",
+        "phone": "9876543210",
+        "addressLine1": "123, Main Street",
+        "addressLine2": "Near Central Park",
+        "city": "Mumbai",
+        "state": "Maharashtra",
+        "country": "India",
+        "pincode": "400001"
+      },
+      "buyItems": [
+        {
+          "bookId": "69d656cf5b0f13d66837e5e0",
+          "title": "CODING NINJA TETING",
+          "quantity": 1,
+          "unitPrice": 2400,
+          "lineTotal": 2400,
+          "itemType": "buy"
+        }
+      ],
+      "sellItems": [],
+      "buySubtotal": 2400,
+      "sellCredit": 0,
+      "shippingCharge": 40,
+      "payableAmount": 2440,
+      "status": "Completed",
+      "createdAt": "2026-05-08T12:00:00Z",
+      "updatedAt": "2026-05-08T12:05:00Z"
+    }
+  }
+  ```
+
+  ---
+
+  ### Saved Books (Wishlist)
+
+  #### 1. Save a Book
+  **Endpoint:** `POST /api/users/saved-books`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Request Body:**
+  ```json
+  {
+    "bookId": "507f1f77bcf86cd799439011"
+  }
+  ```
+
+  **Success Response (201):**
+  ```json
+  {
+    "success": true,
+    "message": "Book saved",
+    "data": {
+      "_id": "64def...",
+      "studentId": "69fdd...",
+      "bookId": "507f1f77bcf86cd799439011",
+      "createdAt": "2026-05-08T12:00:00Z"
+    }
+  }
+  ```
+
+  #### 2. Get Saved Books
+  **Endpoint:** `GET /api/users/saved-books`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "_id": "64def...",
+        "bookId": "507f1f77bcf86cd799439011",
+        "title": "Advanced Mathematics",
+        "author": "John Smith",
+        "sellingPrice": 399,
+        "coverImage": "https://ik.imagekit.io/your_imagekit_id/books/advanced-math-1715151515.jpg",
+        "savedAt": "2026-05-08T12:00:00Z"
+      }
+    ]
+  }
+  ```
+
+  #### 3. Remove Saved Book
+  **Endpoint:** `DELETE /api/users/saved-books/:bookId`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "message": "Saved book removed"
+  }
+  ```
+
+
 ---
 
 #### 2. Get University By ID
@@ -983,21 +1163,25 @@ id: <book_id> (MongoDB ObjectId)
 
 ---
 
-### 4. Add Sell Book to Cart
+### 4. Add Sell Book to Cart (Trade-In or Exchange)
 **Endpoint:** `POST /api/users/cart/sell`
 
 **Authentication:** Required (JWT Token)
 **Role:** student
 
-**Description:** Add a used book for selling/trading to cart.
+**Description:** Add a book for selling/trading to cart. Supports both:
+- **Regular trade-in books**: Books from the platform's catalog with buyback enabled
+- **Exchange books**: Student-created exchange listings with exchangeEnabled=true
+
+The system automatically detects the book source:
+- First tries to find the book in StudentBook collection (exchange listings)
+- If not found, looks in the Book collection (trade-in books)
 
 **Request Body:**
 ```json
 {
   "bookId": "507f1f77bcf86cd799439011",
-  "quantity": 1,
-  "condition": "Good",
-  "askingPrice": 250
+  "quantity": 1
 }
 ```
 
@@ -1005,20 +1189,74 @@ id: <book_id> (MongoDB ObjectId)
 ```json
 {
   "success": true,
-  "message": "Sell book added to cart successfully",
+  "message": "Book added for trade-in",
   "data": {
-    "_id": "507f1f77bcf86cd799439021",
-    "sellItems": [
+    "studentId": "507f1f77bcf86cd799439001",
+    "totalItems": 2,
+    "totalBuyItems": 1,
+    "totalSellItems": 1,
+    "buySubtotal": 399,
+    "sellCredit": 150,
+    "payableAmount": 249,
+    "items": [
       {
-        "_id": "507f1f77bcf86cd799439023",
-        "bookId": "507f1f77bcf86cd799439011",
+        "itemType": "buy",
+        "bookId": "507f1f77bcf86cd799439010",
+        "book": {
+          "_id": "507f1f77bcf86cd799439010",
+          "title": "Advanced Mathematics",
+          "author": "John Smith",
+          "originalPrice": 599,
+          "sellingPrice": 399,
+          "buybackPercentage": 40,
+          "stock": 50
+        },
         "quantity": 1,
-        "condition": "Good",
-        "askingPrice": 250,
-        "title": "Advanced Mathematics"
+        "unitPrice": 399,
+        "lineTotal": 399
+      },
+      {
+        "itemType": "sell",
+        "bookId": "507f1f77bcf86cd799439011",
+        "book": {
+          "_id": "507f1f77bcf86cd799439011",
+          "title": "Data Structures",
+          "author": "Alice Johnson",
+          "originalPrice": 450,
+          "estimatedEarningPrice": 150
+        },
+        "quantity": 1,
+        "unitPrice": 150,
+        "lineTotal": 150
       }
-    ]
+    ],
+    "buyItems": [...],
+    "sellItems": [...]
   }
+}
+```
+
+**Error Response - Exchange Not Enabled (400):**
+```json
+{
+  "success": false,
+  "message": "This book is not enabled for exchange"
+}
+```
+
+**Error Response - Trade-In Not Enabled (400):**
+```json
+{
+  "success": false,
+  "message": "This book is not enabled for trade-in"
+}
+```
+
+**Error Response - Book Not Found (404):**
+```json
+{
+  "success": false,
+  "message": "Exchange or trade-in book not found"
 }
 ```
 
@@ -1030,36 +1268,73 @@ id: <book_id> (MongoDB ObjectId)
 **Authentication:** Required (JWT Token)
 **Role:** student
 
-**Description:** Retrieve the current student's shopping cart with all items.
+**Description:** Retrieve the current student's shopping cart with all items (buy + sell/trade-in items).
 
 **Success Response (200):**
 ```json
 {
   "success": true,
-  "message": "Cart fetched successfully",
   "data": {
-    "_id": "507f1f77bcf86cd799439021",
     "studentId": "507f1f77bcf86cd799439001",
+    "totalItems": 2,
+    "totalBuyItems": 1,
+    "totalSellItems": 1,
+    "buySubtotal": 399,
+    "sellCredit": 150,
+    "payableAmount": 249,
     "items": [
       {
-        "_id": "507f1f77bcf86cd799439022",
-        "bookId": {
-          "_id": "507f1f77bcf86cd799439011",
+        "itemType": "buy",
+        "bookId": "507f1f77bcf86cd799439010",
+        "bookSource": "book",
+        "book": {
+          "_id": "507f1f77bcf86cd799439010",
           "title": "Advanced Mathematics",
           "author": "John Smith",
+          "originalPrice": 599,
           "sellingPrice": 399,
-          "stock": 50
+          "buybackPercentage": 40,
+          "tradeInEnabled": true,
+          "stock": 50,
+          "status": "Active"
         },
         "quantity": 1,
-        "subtotal": 399
+        "unitPrice": 399,
+        "lineTotal": 399,
+        "stock": 50,
+        "buybackPercentage": 40
+      },
+      {
+        "itemType": "sell",
+        "bookId": "507f1f77bcf86cd799439011",
+        "bookSource": "student-book",
+        "book": {
+          "_id": "507f1f77bcf86cd799439011",
+          "title": "Data Structures",
+          "author": "Alice Johnson",
+          "originalPrice": 450,
+          "estimatedEarningPrice": 150,
+          "exchangeEnabled": true,
+          "quantity": 5
+        },
+        "quantity": 1,
+        "unitPrice": 150,
+        "lineTotal": 150
       }
     ],
-    "totalAmount": 399,
-    "totalItems": 1,
-    "status": "Active"
+    "buyItems": [...],
+    "sellItems": [...]
   }
 }
 ```
+
+**Fields in Cart Item:**
+- `itemType`: "buy" | "sell"
+- `bookSource`: "book" (regular catalog) | "student-book" (exchange listing)
+- `book`: The book details (populated from Book or StudentBook model)
+- `quantity`: Number of units in cart
+- `unitPrice`: Price per unit (calculated from priceSnapshot)
+- `lineTotal`: quantity × unitPrice
 
 ---
 
@@ -1164,8 +1439,8 @@ bookId: <book_id> (MongoDB ObjectId)
 **Authentication:** Required (JWT Token)
 **Role:** student
 
-**Description:** Remove a book from the sell cart.
 
+**Description:** Remove a book from the sell cart. If the item is a StudentBook exchange listing, it will be permanently deleted from the StudentBook collection.
 **URL Parameters:**
 ```
 bookId: <book_id> (MongoDB ObjectId)
@@ -1187,42 +1462,230 @@ bookId: <book_id> (MongoDB ObjectId)
 **Authentication:** Required (JWT Token)
 **Role:** student
 
-**Description:** Proceed to checkout and create purchase order from cart items.
+**Description:** Proceed to checkout and create trade order from cart items. Processes both buy items and sell/trade-in items, including student exchange listings.
+
+**Key Features:**
+- **Mixed purchases**: Combine buying new books with trading in/exchanging books
+- **Automatic deduction**: Trade-in stock decreases; student-book quantity decreases after checkout
+- **Address snapshot**: Selected address is saved in the order for shipping/reference
+- **Shipping charge**: Added to payable amount; stored in order record
 
 **Request Body:**
 ```json
 {
-  "shippingAddress": "123, Main Street, Mumbai 400001",
-  "paymentMethod": "Card",
-  "applyPromoCode": "SAVE10"
+  "addressId": "507f1f77bcf86cd799439099",
+  "shippingCharge": 40,
+  "notes": "Please deliver carefully"
 }
 ```
 
-**Success Response (200):**
+**Or use inline address instead of addressId:**
+```json
+{
+  "shippingAddress": {
+    "fullName": "John Doe",
+    "phone": "9876543210",
+    "addressLine1": "123, Main Street",
+    "addressLine2": "Near Central Park",
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "country": "India",
+    "pincode": "400001"
+  },
+  "shippingCharge": 40,
+  "notes": "Please deliver carefully"
+}
+```
+
+**Success Response (201):**
 ```json
 {
   "success": true,
-  "message": "Checkout successful",
+  "message": "Checkout completed successfully",
   "data": {
-    "orderId": "507f1f77bcf86cd799439031",
+    "orderId": "TRD-2026-0001",
+    "tradeOrderId": "TRD-2026-0001",
     "studentId": "507f1f77bcf86cd799439001",
-    "items": [
+    "buySubtotal": 399,
+    "sellCredit": 150,
+    "payableAmount": 289,
+    "totalAmount": 289,
+    "shippingCharge": 40,
+    "addressId": "507f1f77bcf86cd799439099",
+    "shippingAddress": {
+      "fullName": "John Doe",
+      "phone": "9876543210",
+      "addressLine1": "123, Main Street",
+      "addressLine2": "Near Central Park",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "country": "India",
+      "pincode": "400001"
+    },
+    "buyItems": [
       {
         "bookId": "507f1f77bcf86cd799439011",
+        "title": "Advanced Mathematics",
         "quantity": 1,
-        "price": 399
+        "unitPrice": 399,
+        "lineTotal": 399,
+        "itemType": "buy"
       }
     ],
-    "totalAmount": 399,
-    "shippingAddress": "123, Main Street, Mumbai 400001",
-    "paymentMethod": "Card",
-    "status": "Pending",
+    "sellItems": [
+      {
+        "bookId": "507f1f77bcf86cd799439012",
+        "title": "Data Structures",
+        "quantity": 1,
+        "unitPrice": 150,
+        "lineTotal": 150,
+        "itemType": "sell",
+        "bookSource": "student-book",
+        "buybackPercentage": 0
+      }
+    ],
     "createdAt": "2024-05-08T10:30:00Z"
   }
 }
 ```
 
+**Error Response - Empty Cart (400):**
+```json
+{
+  "success": false,
+  "message": "Cart is empty"
+}
+```
+
+**Error Response - No Buy Items (400):**
+```json
+{
+  "success": false,
+  "message": "Add at least one new book to buy before checkout"
+}
+```
+
+**Error Response - Student Book Not Found (404):**
+```json
+{
+  "success": false,
+  "message": "Exchange book not found: Data Structures"
+}
+```
+
+**Post-Checkout Behavior:**
+- **Buy items**: Reduces Book.stock by quantity
+- **Trade-in items**: Increases Book.stock by quantity
+- **Exchange items**: Reduces StudentBook.quantity by quantity; updates StudentBook.saleStatus (available → partially_sold → sold)
+- **Cart**: Cleared after successful checkout
+
 ---
+
+### Addresses (Saved Addresses)
+
+Manage user-saved shipping addresses. These can be selected at checkout via `addressId`.
+
+#### 1. Create Address
+**Endpoint:** `POST /api/users/addresses`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Request Body:**
+```json
+{
+  "label": "Home",
+  "fullName": "John Doe",
+  "phone": "9876543210",
+  "addressLine1": "123, Main Street",
+  "addressLine2": "Near Central Park",
+  "city": "Mumbai",
+  "state": "Maharashtra",
+  "country": "India",
+  "pincode": "400001",
+  "isDefault": true
+}
+```
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Address created",
+  "data": {
+    "_id": "507f1f77bcf86cd799439099",
+    "studentId": "507f1f77bcf86cd799439001",
+    "label": "Home",
+    "fullName": "John Doe",
+    "phone": "9876543210",
+    "addressLine1": "123, Main Street",
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "pincode": "400001",
+    "isDefault": true,
+    "createdAt": "2024-05-08T10:30:00Z"
+  }
+}
+```
+
+#### 2. Get My Addresses
+**Endpoint:** `GET /api/users/addresses`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439099",
+      "label": "Home",
+      "fullName": "John Doe",
+      "phone": "9876543210",
+      "addressLine1": "123, Main Street",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pincode": "400001",
+      "isDefault": true
+    }
+  ]
+}
+```
+
+#### 3. Get Address By ID
+**Endpoint:** `GET /api/users/addresses/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):** returns single address object (same shape as creation response)
+
+#### 4. Update Address
+**Endpoint:** `PUT /api/users/addresses/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Request Body:** same as create; `isDefault` will mark this address as default and unset others.
+
+#### 5. Delete Address
+**Endpoint:** `DELETE /api/users/addresses/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):** `{ "success": true, "message": "Address deleted" }`
+
+#### 6. Set Default Address
+**Endpoint:** `PATCH /api/users/addresses/:id/default`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):** returns updated address marked as default
+
 
 ### 11. Clear Cart
 **Endpoint:** `DELETE /api/users/cart`
@@ -1248,13 +1711,13 @@ bookId: <book_id> (MongoDB ObjectId)
 
 ## Student Books (Sell/Trade) APIs
 
-### 1. Create Student Book (List for Sale)
+### 1. Create Student Book (List for Sale/Exchange)
 **Endpoint:** `POST /api/student-books`
 
 **Authentication:** Required (JWT Token)
 **Role:** student
 
-**Description:** Create a new listing for a used book to sell or trade.
+**Description:** Create a new listing for a used book to sell or exchange. If `exchangeEnabled` is set to true, the book is automatically added to the student's sell cart for checkout.
 
 **Headers:**
 ```
@@ -1266,34 +1729,217 @@ Content-Type: multipart/form-data
 {
   "title": "Advanced Mathematics",
   "author": "John Smith",
+  "universityId": "507f1f77bcf86cd799439500",
+  "collegeId": "507f1f77bcf86cd799439501",
+  "branchId": "507f1f77bcf86cd799439502",
+  "semester": 5,
   "isbn": "978-3-16-148410-0",
   "edition": "2nd",
-  "condition": "Good",
-  "askingPrice": 250,
+  "estimatedEarningPrice": 180,
+  "quantity": 1,
   "description": "Book in good condition, minimal markings",
+  "userBookStatus": "sell",
+  "exchangeEnabled": true,
   "images": <file1>, <file2>, <file3>, <file4>
 }
 ```
 
-**Success Response (201):**
+**Request Body Fields:**
+- `title` (string, required): Book title
+- `author` (string, required): Book author
+- `universityId`, `collegeId`, `branchId`, `semester` (optional): Academic context for targeted listings
+- `isbn`, `edition`, `language` (optional): Book metadata
+- `estimatedEarningPrice` (number, optional): Expected price you'll earn from exchange
+- `quantity` (number, required): Number of copies available
+- `description` (string, optional): Book condition and notes
+- `userBookStatus` (string, optional): "sell" | "not_sell" | "exchange" (default: "sell")
+- `exchangeEnabled` (boolean, optional): If true, book is listed for exchange and auto-added to sell cart
+- `images` (files, optional): Up to 4 book cover images
+
+**Success Response (201) - Without Exchange:**
 ```json
 {
   "success": true,
   "message": "Student book created successfully",
   "data": {
-    "_id": "507f1f77bcf86cd799439041",
-    "studentId": "507f1f77bcf86cd799439001",
-    "title": "Advanced Mathematics",
-    "author": "John Smith",
-    "isbn": "978-3-16-148410-0",
-    "edition": "2nd",
-    "condition": "Good",
-    "askingPrice": 250,
-    "description": "Book in good condition, minimal markings",
-    "images": ["image_url_1", "image_url_2"],
-    "status": "Active",
-    "createdAt": "2024-05-08T10:30:00Z"
+    "book": {
+      "_id": "507f1f77bcf86cd799439041",
+      "userId": "507f1f77bcf86cd799439001",
+      "title": "Advanced Mathematics",
+      "author": "John Smith",
+      "universityId": "507f1f77bcf86cd799439500",
+      "collegeId": "507f1f77bcf86cd799439501",
+      "branchId": "507f1f77bcf86cd799439502",
+      "semester": 5,
+      "isbn": "978-3-16-148410-0",
+      "edition": "2nd",
+      "estimatedEarningPrice": 180,
+      "quantity": 1,
+      "description": "Book in good condition, minimal markings",
+      "userBookStatus": "sell",
+      "exchangeEnabled": false,
+      "images": ["image_url_1", "image_url_2"],
+      "adminStatus": "pending",
+      "saleStatus": "available",
+      "createdAt": "2024-05-08T10:30:00Z"
+    }
   }
+}
+```
+
+**Success Response (201) - With Exchange (Auto-Added to Cart):**
+```json
+{
+  "success": true,
+  "message": "Student book created and added to sell cart successfully",
+  "data": {
+    "book": {
+      "_id": "507f1f77bcf86cd799439041",
+      "userId": "507f1f77bcf86cd799439001",
+      "title": "Advanced Mathematics",
+      "author": "John Smith",
+      "universityId": "507f1f77bcf86cd799439500",
+      "collegeId": "507f1f77bcf86cd799439501",
+      "branchId": "507f1f77bcf86cd799439502",
+      "semester": 5,
+      "estimatedEarningPrice": 180,
+      "quantity": 1,
+      "description": "Book in good condition, minimal markings",
+      "userBookStatus": "sell",
+      "exchangeEnabled": true,
+      "images": ["image_url_1", "image_url_2"],
+      "adminStatus": "pending",
+      "saleStatus": "available",
+      "createdAt": "2024-05-08T10:30:00Z"
+    },
+    "cartUpdate": {
+      "message": "Exchange book automatically added to sell cart",
+      "quantity": 1,
+      "cartId": "507f1f77bcf86cd799439050"
+    }
+  }
+}
+```
+
+**Auto-Cart Feature:**
+When `exchangeEnabled: true`:
+- Book is automatically added to sell cart with all available quantity
+- Price snapshot uses `estimatedEarningPrice`
+- Next step: proceed to `/api/users/cart/checkout` to complete the exchange
+- No manual cart add needed
+
+**Error Response - Invalid Data (400):**
+```json
+{
+  "success": false,
+  "message": "Validation error message"
+}
+```
+
+---
+
+### 1A. Create Student Book Bundle (Bulk Sell/Exchange)
+**Endpoint:** `POST /api/student-books/bundle`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Create multiple student book listings in one request (bundle flow). This is useful when a student wants to list a complete set/semester bundle instead of creating books one by one.
+
+**Headers:**
+```
+Content-Type: multipart/form-data
+```
+
+**Request Body:**
+- `books`: JSON array (as string in multipart)
+- `images`: multiple files (shared pool for all books)
+- `bundleTitle`: optional string to name the bundle
+
+Each book item must include `imageIndexes` that points to the uploaded `images` array indexes.
+
+**Example books JSON field:**
+```json
+[
+  {
+    "title": "Data Structures",
+    "author": "Mark Allen",
+    "quantity": 1,
+    "estimatedEarningPrice": 150,
+    "exchangeEnabled": true,
+    "universityId": "507f1f77bcf86cd799439500",
+    "collegeId": "507f1f77bcf86cd799439501",
+    "branchId": "507f1f77bcf86cd799439502",
+    "semester": 3,
+    "imageIndexes": [0, 1]
+  },
+  {
+    "title": "Operating Systems",
+    "author": "Galvin",
+    "quantity": 2,
+    "estimatedEarningPrice": 200,
+    "exchangeEnabled": false,
+    "imageIndexes": [2]
+  }
+]
+```
+
+**Bundle Rules:**
+- `books` must be a non-empty array
+- Each book requires: `title`, `author`, `quantity`, `imageIndexes`
+- `imageIndexes` must reference valid uploaded image positions
+- Max 4 images per book
+- If `exchangeEnabled=true`, that book is auto-added to sell cart
+- Books are still stored individually in StudentBook collection (same as single-book flow)
+- Created bundle stores all created book IDs in one array for grouped retrieval
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Student book bundle created successfully",
+  "data": {
+    "bundleId": "507f1f77bcf86cd799439070",
+    "bundleTitle": "Semester 3 Bundle",
+    "bookIds": [
+      "507f1f77bcf86cd799439061",
+      "507f1f77bcf86cd799439062"
+    ],
+    "totalCreated": 2,
+    "books": [
+      {
+        "_id": "507f1f77bcf86cd799439061",
+        "title": "Data Structures",
+        "author": "Mark Allen",
+        "quantity": 1,
+        "estimatedEarningPrice": 150,
+        "exchangeEnabled": true,
+        "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+      },
+      {
+        "_id": "507f1f77bcf86cd799439062",
+        "title": "Operating Systems",
+        "author": "Galvin",
+        "quantity": 2,
+        "estimatedEarningPrice": 200,
+        "exchangeEnabled": false,
+        "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"]
+      }
+    ],
+    "cartUpdate": {
+      "message": "Exchange-enabled books automatically added to sell cart",
+      "addedItems": 1,
+      "cartId": "507f1f77bcf86cd799439050"
+    }
+  }
+}
+```
+
+**Error Response - Invalid Bundle Payload (400):**
+```json
+{
+  "success": false,
+  "message": "imageIndexes is required for books[0]"
 }
 ```
 
@@ -1307,6 +1953,8 @@ Content-Type: multipart/form-data
 
 **Description:** Retrieve all books listed by the current student.
 
+If books were created via bundle flow, those books are removed from the flat `data` list and returned only inside `bundleList`, where each bundle shows all books in one grouped list.
+
 **Query Parameters:**
 ```
 page: <number> (optional)
@@ -1318,17 +1966,58 @@ status: <string> (optional, values: Active, Sold, Pending)
 ```json
 {
   "success": true,
-  "message": "Student books fetched successfully",
   "data": [
     {
       "_id": "507f1f77bcf86cd799439041",
       "title": "Advanced Mathematics",
       "author": "John Smith",
+      "universityId": "507f1f77bcf86cd799439500",
+      "collegeId": "507f1f77bcf86cd799439501",
+      "branchId": "507f1f77bcf86cd799439502",
+      "semester": 5,
       "edition": "2nd",
       "condition": "Good",
       "askingPrice": 250,
+      "estimatedEarningPrice": 180,
+      "quantity": 1,
       "status": "Active",
+      "userBookStatus": "sell",
+      "exchangeEnabled": false,
       "images": ["image_url_1"],
+      "createdAt": "2024-05-08T10:30:00Z"
+    }
+  ],
+  "bundleList": [
+    {
+      "_id": "507f1f77bcf86cd799439070",
+      "title": "Semester 3 Bundle",
+      "totalBooks": 2,
+      "summary": {
+        "totalBooks": 2,
+        "totalQuantity": 3,
+        "totalOriginalPrice": 1400,
+        "totalEstimatedEarningPrice": 350,
+        "exchangeEnabledBooks": 1,
+        "averageEstimatedEarningPrice": 116.67
+      },
+      "bookIds": [
+        "507f1f77bcf86cd799439061",
+        "507f1f77bcf86cd799439062"
+      ],
+      "books": [
+        {
+          "_id": "507f1f77bcf86cd799439061",
+          "title": "Data Structures",
+          "author": "Mark Allen",
+          "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+        },
+        {
+          "_id": "507f1f77bcf86cd799439062",
+          "title": "Operating Systems",
+          "author": "Galvin",
+          "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"]
+        }
+      ],
       "createdAt": "2024-05-08T10:30:00Z"
     }
   ],
@@ -1336,6 +2025,113 @@ status: <string> (optional, values: Active, Sold, Pending)
     "currentPage": 1,
     "totalPages": 1,
     "totalRecords": 1
+  }
+}
+```
+
+---
+
+### 2A. Get All Student Book Bundles
+**Endpoint:** `GET /api/student-books/bundles`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Fetch all bundle records created by the student. Each bundle includes all books inside it plus pricing summary fields.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book bundles fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439070",
+      "title": "Semester 3 Bundle",
+      "bookIds": ["507f1f77bcf86cd799439061", "507f1f77bcf86cd799439062"],
+      "books": [
+        {
+          "_id": "507f1f77bcf86cd799439061",
+          "title": "Data Structures",
+          "author": "Mark Allen",
+          "quantity": 1,
+          "estimatedEarningPrice": 150,
+          "totalPrice": 150,
+          "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+        }
+      ],
+      "summary": {
+        "totalBooks": 2,
+        "totalQuantity": 3,
+        "totalOriginalPrice": 1400,
+        "totalEstimatedEarningPrice": 350,
+        "exchangeEnabledBooks": 1,
+        "averageEstimatedEarningPrice": 116.67
+      },
+      "createdAt": "2024-05-08T10:30:00Z"
+    }
+  ],
+  "meta": {
+    "totalBundles": 1,
+    "totalBooks": 2,
+    "totalQuantity": 3,
+    "totalEstimatedEarningPrice": 350
+  }
+}
+```
+
+---
+
+### 2B. Get Student Book Bundle By ID
+**Endpoint:** `GET /api/student-books/bundles/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Fetch a single bundle with all books and calculated summary fields.
+
+**URL Parameters:**
+```
+id: <bundle_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book bundle fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439070",
+    "title": "Semester 3 Bundle",
+    "bookIds": ["507f1f77bcf86cd799439061", "507f1f77bcf86cd799439062"],
+    "books": [
+      {
+        "_id": "507f1f77bcf86cd799439061",
+        "title": "Data Structures",
+        "author": "Mark Allen",
+        "quantity": 1,
+        "estimatedEarningPrice": 150,
+        "totalPrice": 150,
+        "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+      },
+      {
+        "_id": "507f1f77bcf86cd799439062",
+        "title": "Operating Systems",
+        "author": "Galvin",
+        "quantity": 2,
+        "estimatedEarningPrice": 200,
+        "totalPrice": 400,
+        "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"]
+      }
+    ],
+    "summary": {
+      "totalBooks": 2,
+      "totalQuantity": 3,
+      "totalOriginalPrice": 1400,
+      "totalEstimatedEarningPrice": 350,
+      "exchangeEnabledBooks": 1,
+      "averageEstimatedEarningPrice": 116.67
+    }
   }
 }
 ```
@@ -1365,11 +2161,19 @@ id: <student_book_id> (MongoDB ObjectId)
     "studentId": "507f1f77bcf86cd799439001",
     "title": "Advanced Mathematics",
     "author": "John Smith",
+    "universityId": "507f1f77bcf86cd799439500",
+    "collegeId": "507f1f77bcf86cd799439501",
+    "branchId": "507f1f77bcf86cd799439502",
+    "semester": 5,
     "isbn": "978-3-16-148410-0",
     "edition": "2nd",
     "condition": "Good",
     "askingPrice": 250,
+    "estimatedEarningPrice": 180,
+    "quantity": 1,
     "description": "Book in good condition, minimal markings",
+    "userBookStatus": "sell",
+    "exchangeEnabled": false,
     "images": ["image_url_1", "image_url_2"],
     "status": "Active",
     "views": 45,
@@ -1445,7 +2249,7 @@ id: <student_book_id> (MongoDB ObjectId)
 **Request Body:**
 ```json
 {
-  "status": "Sold"
+  "status": "sell"
 }
 ```
 

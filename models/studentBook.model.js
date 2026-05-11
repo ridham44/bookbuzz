@@ -39,6 +39,30 @@ const studentBookSchema = new mongoose.Schema(
             trim: true,
         },
 
+        universityId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'University',
+            default: null,
+        },
+
+        collegeId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'College',
+            default: null,
+        },
+
+        branchId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Branch',
+            default: null,
+        },
+
+        semester: {
+            type: Number,
+            default: null,
+            min: 1,
+        },
+
         publisherName: {
             type: String,
             trim: true,
@@ -73,6 +97,12 @@ const studentBookSchema = new mongoose.Schema(
             default: 0,
         },
 
+        estimatedEarningPrice: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+
         quantity: {
             type: Number,
             required: true,
@@ -99,8 +129,13 @@ const studentBookSchema = new mongoose.Schema(
 
         userBookStatus: {
             type: String,
-            enum: ['sell', 'not_sell'],
+            enum: ['sell', 'not_sell','exchange'],
             default: 'sell',
+        },
+
+        exchangeEnabled: {
+            type: Boolean,
+            default: false,
         },
 
         adminStatus: {

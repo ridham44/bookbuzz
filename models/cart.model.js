@@ -12,6 +12,11 @@ const cartItemSchema = new mongoose.Schema(
             ref: 'Book',
             required: true,
         },
+        bookSource: {
+            type: String,
+            enum: ['book', 'student-book'],
+            default: 'book',
+        },
         quantity: {
             type: Number,
             required: true,
