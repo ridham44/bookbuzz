@@ -59,38 +59,8 @@ module.exports = async (req, res, next) => {
             }
         }
 
-        const normalizeIp = (ip) => {
-            if (!ip) return null;
-            let out = String(ip);
-            // If X-Forwarded-For contains multiple IPs, take the first
-            if (out.includes(',')) out = out.split(',')[0];
-            out = out.trim();
-            // Remove IPv6 prefix for IPv4-mapped addresses
-            if (out.startsWith('::ffff:')) out = out.replace('::ffff:', '');
-            // Remove port if present
-            if (out.includes(':') && out.split(':').length > 2) {
-                // likely IPv6, keep as-is
-            } else if (out.includes(':')) {
-                out = out.split(':')[0];
-            }
-            return out;
-        };
-
-        const requestIpRaw = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.ip || null;
-        const requestIp = normalizeIp(requestIpRaw);
-        const savedIp = normalizeIp(logLogin.ipAddress);
-
-        // If DISABLE_IP_CHECKS=true in env, skip strict IP comparison (useful for mobile/proxy clients)
-        const disableIpChecks = String(process.env.DISABLE_IP_CHECKS || '').toLowerCase() === 'true';
-
-        if (!disableIpChecks && savedIp && requestIp) {
-            if (savedIp !== requestIp) {
-                return res.status(status.Unauthorized).json({
-                    success: false,
-                    message: 'Unauthorized: IP address mismatch',
-                });
-            }
-        }
+        // IP-based session validation removed: token and device checks are enforced only.
+        // (Previously there was IP normalization and matching here; removed per request.)
 
         const user = (req.user = {
             id: decoded.id,
