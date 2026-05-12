@@ -58,7 +58,7 @@ exports.removeSavedBook = async (req, res) => {
             return res.status(status.BadRequest).json({ success: false, message: 'Valid bookId is required' });
         }
 
-        const data = await SavedBook.findOneAndUpdate({ studentId, bookId, deletedAt: null }, { deletedAt: new Date() }, { new: true });
+        const data = await SavedBook.findOneAndUpdate({ studentId, bookId, deletedAt: null }, { deletedAt: new Date() }, { returnDocument: 'after' });
 
         if (!data) return res.status(status.NotFound).json({ success: false, message: 'Saved book not found' });
 

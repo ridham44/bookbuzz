@@ -186,7 +186,7 @@ exports.getUniversityById = async (req, res) => {
 };
 exports.updateUniversity = async (req, res) => {
     try {
-        const university = await University.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, req.body, { new: true });
+        const university = await University.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, req.body, { returnDocument: 'after' });
 
         if (!university) {
             return res.status(status.NotFound).json({

@@ -735,7 +735,7 @@ exports.updateBook = async (req, res) => {
             updateData.coverImage = `/uploads/books/${req.file.filename}`;
         }
 
-        const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { new: true });
+        const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { returnDocument: 'after' });
 
         return res.status(status.OK).json({
             success: true,

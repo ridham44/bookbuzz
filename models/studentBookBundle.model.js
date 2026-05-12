@@ -14,7 +14,7 @@ const studentBookBundleSchema = new mongoose.Schema(
         },
         userBookStatus: {
             type: String,
-            enum: ['sell', 'not_sell', 'exchange'],
+            enum: ['sell', 'not_sell', 'exchange', 'sold', 'rejected'],
             default: 'sell',
         },
         adminStatus: {

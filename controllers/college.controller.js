@@ -319,7 +319,7 @@ exports.updateCollege = async (req, res) => {
             }
         }
 
-        const college = await College.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { new: true });
+        const college = await College.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { returnDocument: 'after' });
 
         if (!college) {
             return res.status(status.NotFound).json({

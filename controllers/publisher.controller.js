@@ -156,7 +156,7 @@ exports.updatePublisher = async (req, res) => {
         const publisher = await Publisher.findOneAndUpdate(
             { _id: req.params.id, deletedAt: null },
             { name, email, phone, website, address },
-            { new: true },
+            { returnDocument: 'after' },
         );
 
         if (!publisher) {

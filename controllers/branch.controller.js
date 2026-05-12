@@ -353,7 +353,7 @@ exports.updateBranch = async (req, res) => {
             updateData.departmentName = finalDepartmentName;
         }
 
-        const branch = await Branch.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { new: true });
+        const branch = await Branch.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { returnDocument: 'after' });
 
         return res.status(status.OK).json({
             success: true,

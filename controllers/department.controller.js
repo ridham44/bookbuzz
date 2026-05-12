@@ -333,7 +333,7 @@ exports.updateDepartment = async (req, res) => {
             updateData.collegeName = finalCollegeName;
         }
 
-        const department = await Department.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { new: true });
+        const department = await Department.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { returnDocument: 'after' });
 
         return res.status(status.OK).json({
             success: true,

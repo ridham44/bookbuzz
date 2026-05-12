@@ -449,6 +449,7 @@ exports.reviewStudentBook = async (req, res) => {
         };
 
         if (adminStatus === 'accepted') {
+            updateData.userBookStatus = 'sold';
             updateData.rejectionReason = '';
 
             if (adminPricePercentage !== undefined && adminPricePercentage !== null && adminPricePercentage !== '') {
@@ -468,12 +469,13 @@ exports.reviewStudentBook = async (req, res) => {
         }
 
         if (adminStatus === 'rejected') {
+            updateData.userBookStatus = 'rejected';
             updateData.adminPricePercentage = null;
             updateData.adminSuggestedPrice = null;
         }
 
         const updatedBook = await StudentBook.findByIdAndUpdate(id, updateData, {
-            new: true,
+            returnDocument: 'after',
             runValidators: true,
         }).populate('userId', 'fullName name email phone');
 
@@ -773,6 +775,7 @@ exports.reviewStudentBookBundle = async (req, res) => {
         };
 
         if (adminStatus === 'accepted') {
+            updateData.userBookStatus = 'sold';
             updateData.rejectionReason = '';
 
             if (adminPricePercentage !== undefined && adminPricePercentage !== null && adminPricePercentage !== '') {
@@ -791,12 +794,13 @@ exports.reviewStudentBookBundle = async (req, res) => {
         }
 
         if (adminStatus === 'rejected') {
+            updateData.userBookStatus = 'rejected';
             updateData.adminPricePercentage = null;
             updateData.adminSuggestedPrice = null;
         }
 
         const updatedBundle = await StudentBookBundle.findByIdAndUpdate(id, updateData, {
-            new: true,
+            returnDocument: 'after',
             runValidators: true,
         })
             .populate('userId', 'fullName name email phone')
@@ -822,6 +826,19 @@ exports.reviewStudentBookBundle = async (req, res) => {
                     },
                 ],
             });
+
+        // Also update individual books in the bundle to keep them in sync
+        if (bundle.bookIds && bundle.bookIds.length > 0) {
+            await StudentBook.updateMany(
+                { _id: { $in: bundle.bookIds.map((b) => b._id || b) } },
+                {
+                    userBookStatus: updateData.userBookStatus,
+                    adminStatus: updateData.adminStatus,
+                    adminDescription: updateData.adminDescription,
+                    rejectionReason: updateData.rejectionReason,
+                },
+            );
+        }
 
         return res.status(status.OK).json({
             success: true,

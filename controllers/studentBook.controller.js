@@ -956,7 +956,7 @@ exports.updateMyStudentBook = async (req, res) => {
         }
 
         const updatedBook = await StudentBook.findByIdAndUpdate(id, updateData, {
-            new: true,
+            returnDocument: 'after',
             runValidators: true,
         })
             .populate({

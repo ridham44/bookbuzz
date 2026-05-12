@@ -865,7 +865,7 @@ exports.updateOrderExchangeStatus = async (req, res) => {
         }
 
         const updatedOrder = await TradeOrder.findByIdAndUpdate(id, updateData, {
-            new: true,
+            returnDocument: 'after',
             runValidators: true,
         })
             .populate('studentId', 'fullName name email phone')

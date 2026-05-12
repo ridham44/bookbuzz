@@ -404,7 +404,7 @@ exports.deletePurchase = async (req, res) => {
             });
         }
 
-        const data = await Purchase.findOneAndUpdate({ _id: purchaseId, deletedAt: null }, { deletedAt: new Date() }, { new: true });
+        const data = await Purchase.findOneAndUpdate({ _id: purchaseId, deletedAt: null }, { deletedAt: new Date() }, { returnDocument: 'after' });
 
         if (!data) {
             return res.status(status.NotFound).json({
