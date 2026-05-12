@@ -2040,22 +2040,40 @@ status: <string> (optional, values: Active, Sold, Pending)
   "data": [
     {
       "_id": "507f1f77bcf86cd799439041",
+      "userId": "507f1f77bcf86cd799439001",
       "title": "Advanced Mathematics",
       "author": "John Smith",
       "universityId": "507f1f77bcf86cd799439500",
       "collegeId": "507f1f77bcf86cd799439501",
       "branchId": "507f1f77bcf86cd799439502",
       "semester": 5,
-      "edition": "2nd",
-      "condition": "Good",
-      "askingPrice": 250,
+      "publisherName": "Oxford University Press",
+      "isbn": "978-0-19-875123-4",
+      "bookType": "Old Book",
+      "language": "English",
+      "edition": "2nd Edition",
+      "originalPrice": 450,
       "estimatedEarningPrice": 180,
       "quantity": 1,
-      "status": "Active",
+      "description": "Comprehensive mathematics guide",
+      "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"],
       "userBookStatus": "sell",
       "exchangeEnabled": false,
-      "images": ["image_url_1"],
-      "createdAt": "2024-05-08T10:30:00Z"
+      "adminStatus": "pending",
+      "adminPricePercentage": null,
+      "adminSuggestedPrice": null,
+      "adminDescription": "",
+      "rejectionReason": "",
+      "saleStatus": "available",
+      "academicDistribution": [
+        {
+          "branchId": "507f1f77bcf86cd799439502",
+          "branchName": "Computer Science",
+          "semesters": [5]
+        }
+      ],
+      "createdAt": "2024-05-08T10:30:00Z",
+      "updatedAt": "2024-05-08T10:30:00Z"
     }
   ],
   "bundleList": [
@@ -2063,14 +2081,6 @@ status: <string> (optional, values: Active, Sold, Pending)
       "_id": "507f1f77bcf86cd799439070",
       "title": "Semester 3 Bundle",
       "totalBooks": 2,
-      "summary": {
-        "totalBooks": 2,
-        "totalQuantity": 3,
-        "totalOriginalPrice": 1400,
-        "totalEstimatedEarningPrice": 350,
-        "exchangeEnabledBooks": 1,
-        "averageEstimatedEarningPrice": 116.67
-      },
       "bookIds": [
         "507f1f77bcf86cd799439061",
         "507f1f77bcf86cd799439062"
@@ -2078,24 +2088,73 @@ status: <string> (optional, values: Active, Sold, Pending)
       "books": [
         {
           "_id": "507f1f77bcf86cd799439061",
+          "userId": "507f1f77bcf86cd799439001",
           "title": "Data Structures",
           "author": "Mark Allen",
-          "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+          "universityId": "507f1f77bcf86cd799439500",
+          "collegeId": "507f1f77bcf86cd799439501",
+          "branchId": "507f1f77bcf86cd799439502",
+          "semester": 3,
+          "publisherName": "Pearson",
+          "isbn": "978-0-201-61622-4",
+          "bookType": "Old Book",
+          "language": "English",
+          "edition": "2nd Edition",
+          "originalPrice": 450,
+          "estimatedEarningPrice": 150,
+          "quantity": 1,
+          "description": "Comprehensive guide to data structures",
+          "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"],
+          "userBookStatus": "sell",
+          "exchangeEnabled": true,
+          "adminStatus": "pending",
+          "saleStatus": "available",
+          "createdAt": "2024-05-08T10:30:00Z",
+          "updatedAt": "2024-05-08T10:30:00Z"
         },
         {
           "_id": "507f1f77bcf86cd799439062",
+          "userId": "507f1f77bcf86cd799439001",
           "title": "Operating Systems",
           "author": "Galvin",
-          "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"]
+          "universityId": "507f1f77bcf86cd799439500",
+          "collegeId": "507f1f77bcf86cd799439501",
+          "branchId": "507f1f77bcf86cd799439502",
+          "semester": 3,
+          "publisherName": "Wiley",
+          "isbn": "978-0-470-12872-5",
+          "bookType": "Old Book",
+          "language": "English",
+          "edition": "9th Edition",
+          "originalPrice": 200,
+          "estimatedEarningPrice": 200,
+          "quantity": 2,
+          "description": "Fundamentals of operating systems concepts",
+          "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"],
+          "userBookStatus": "sell",
+          "exchangeEnabled": false,
+          "adminStatus": "pending",
+          "saleStatus": "available",
+          "createdAt": "2024-05-08T10:30:00Z",
+          "updatedAt": "2024-05-08T10:30:00Z"
         }
       ],
-      "createdAt": "2024-05-08T10:30:00Z"
+      "createdAt": "2024-05-08T10:30:00Z",
+      "updatedAt": "2024-05-08T10:30:00Z"
     }
   ],
   "pagination": {
-    "currentPage": 1,
-    "totalPages": 1,
-    "totalRecords": 1
+    "total": 1,
+    "page": 1,
+    "limit": 10,
+    "totalPages": 1
+  },
+  "meta": {
+    "totalBooks": 1,
+    "totalBundles": 1,
+    "pendingBooks": 1,
+    "acceptedBooks": 0,
+    "rejectedBooks": 0
   }
 }
 ```

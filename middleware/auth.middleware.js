@@ -59,13 +59,32 @@ module.exports = async (req, res, next) => {
             }
         }
 
-        const requestIp = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket?.remoteAddress || req.ip || null;
+        const normalizeIp = (ip) => {
+            if (!ip) return null;
+            let out = String(ip);
+            // If X-Forwarded-For contains multiple IPs, take the first
+            if (out.includes(',')) out = out.split(',')[0];
+            out = out.trim();
+            // Remove IPv6 prefix for IPv4-mapped addresses
+            if (out.startsWith('::ffff:')) out = out.replace('::ffff:', '');
+            // Remove port if present
+            if (out.includes(':') && out.split(':').length > 2) {
+                // likely IPv6, keep as-is
+            } else if (out.includes(':')) {
+                out = out.split(':')[0];
+            }
+            return out;
+        };
 
-        // console.log('Saved IP:', logLogin.ipAddress);
-        // console.log('Request IP:', requestIp);
+        const requestIpRaw = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.ip || null;
+        const requestIp = normalizeIp(requestIpRaw);
+        const savedIp = normalizeIp(logLogin.ipAddress);
 
-        if (logLogin.ipAddress && requestIp) {
-            if (logLogin.ipAddress !== requestIp) {
+        // If DISABLE_IP_CHECKS=true in env, skip strict IP comparison (useful for mobile/proxy clients)
+        const disableIpChecks = String(process.env.DISABLE_IP_CHECKS || '').toLowerCase() === 'true';
+
+        if (!disableIpChecks && savedIp && requestIp) {
+            if (savedIp !== requestIp) {
                 return res.status(status.Unauthorized).json({
                     success: false,
                     message: 'Unauthorized: IP address mismatch',

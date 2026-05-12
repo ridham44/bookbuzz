@@ -20,6 +20,17 @@ const formatBundleBook = (book) => {
 
     return {
         ...formattedBook,
+        university: book.universityId ? { _id: book.universityId._id, name: book.universityId.name } : null,
+        college: book.collegeId ? { _id: book.collegeId._id, name: book.collegeId.name } : null,
+        branch: book.branchId
+            ? {
+                _id: book.branchId._id,
+                name: book.branchId.name,
+                department: book.branchId.departmentId
+                    ? { _id: book.branchId.departmentId._id, name: book.branchId.departmentId.name }
+                    : null,
+            }
+            : null,
         totalPrice: Number(formattedBook.estimatedEarningPrice || 0) * Number(formattedBook.quantity || 0),
     };
 };
@@ -105,6 +116,43 @@ exports.createStudentBook = async (req, res) => {
             saleStatus: 'available',
         });
 
+        // Populate the created book with details
+        const populatedBook = await StudentBook.findById(studentBook._id)
+            .populate({
+                path: 'universityId',
+                select: 'name',
+            })
+            .populate({
+                path: 'collegeId',
+                select: 'name',
+            })
+            .populate({
+                path: 'branchId',
+                select: 'name departmentId',
+                populate: {
+                    path: 'departmentId',
+                    select: 'name',
+                },
+            });
+
+        const formattedBook = formatStudentBookImages(populatedBook);
+        const bookResponse = {
+            ...formattedBook,
+            university: populatedBook.universityId
+                ? { _id: populatedBook.universityId._id, name: populatedBook.universityId.name }
+                : null,
+            college: populatedBook.collegeId ? { _id: populatedBook.collegeId._id, name: populatedBook.collegeId.name } : null,
+            branch: populatedBook.branchId
+                ? {
+                    _id: populatedBook.branchId._id,
+                    name: populatedBook.branchId.name,
+                    department: populatedBook.branchId.departmentId
+                        ? { _id: populatedBook.branchId.departmentId._id, name: populatedBook.branchId.departmentId.name }
+                        : null,
+                }
+                : null,
+        };
+
         let cartData = null;
 
         // If exchange is enabled, automatically add to cart for selling
@@ -153,7 +201,7 @@ exports.createStudentBook = async (req, res) => {
                 ? 'Student book created and added to sell cart successfully'
                 : 'Student book created successfully',
             data: {
-                book: formatStudentBookImages(studentBook),
+                book: bookResponse,
                 ...(cartData && { cartUpdate: cartData }),
             },
         });
@@ -217,6 +265,46 @@ exports.createStudentBookBundle = async (req, res) => {
                 saleStatus: 'available',
             });
 
+            // Populate the created book with details
+            const populatedBook = await StudentBook.findById(studentBook._id)
+                .populate({
+                    path: 'universityId',
+                    select: 'name',
+                })
+                .populate({
+                    path: 'collegeId',
+                    select: 'name',
+                })
+                .populate({
+                    path: 'branchId',
+                    select: 'name departmentId',
+                    populate: {
+                        path: 'departmentId',
+                        select: 'name',
+                    },
+                });
+
+            const formattedBook = formatStudentBookImages(populatedBook);
+            const bookResponse = {
+                ...formattedBook,
+                university: populatedBook.universityId
+                    ? { _id: populatedBook.universityId._id, name: populatedBook.universityId.name }
+                    : null,
+                college: populatedBook.collegeId
+                    ? { _id: populatedBook.collegeId._id, name: populatedBook.collegeId.name }
+                    : null,
+                branch: populatedBook.branchId
+                    ? {
+                        _id: populatedBook.branchId._id,
+                        name: populatedBook.branchId.name,
+                        department: populatedBook.branchId.departmentId
+                            ? { _id: populatedBook.branchId.departmentId._id, name: populatedBook.branchId.departmentId.name }
+                            : null,
+                    }
+                    : null,
+                totalPrice: Number(formattedBook.estimatedEarningPrice || 0) * Number(formattedBook.quantity || 0),
+            };
+
             if (bookPayload.exchangeEnabled) {
                 exchangeItems.push({
                     bookId: studentBook._id,
@@ -225,7 +313,7 @@ exports.createStudentBookBundle = async (req, res) => {
                 });
             }
 
-            createdBooks.push(formatStudentBookImages(studentBook));
+            createdBooks.push(bookResponse);
             createdBookIds.push(studentBook._id);
         }
 
@@ -276,13 +364,7 @@ exports.createStudentBookBundle = async (req, res) => {
             };
         }
 
-        // Calculate summary and add totalPrice to each book
-        const createdBooksWithTotals = createdBooks.map((book) => ({
-            ...book,
-            totalPrice: Number(book.estimatedEarningPrice || 0) * Number(book.quantity || 0),
-        }));
-
-        const bundleSummary = calculateBundleSummary(createdBooksWithTotals);
+        const bundleSummary = calculateBundleSummary(createdBooks);
 
         return res.status(status.CREATED).json({
             success: true,
@@ -293,7 +375,7 @@ exports.createStudentBookBundle = async (req, res) => {
                 bookIds: createdBookIds,
                 totalCreated: createdBooks.length,
                 summary: bundleSummary,
-                books: createdBooksWithTotals,
+                books: createdBooks,
                 ...(cartUpdate && { cartUpdate }),
             },
         });
@@ -357,7 +439,24 @@ exports.getMyStudentBooks = async (req, res) => {
 
         const total = await StudentBook.countDocuments(filter);
 
-        let query = StudentBook.find(filter).sort({ createdAt: -1 });
+        let query = StudentBook.find(filter)
+            .populate({
+                path: 'universityId',
+                select: 'name',
+            })
+            .populate({
+                path: 'collegeId',
+                select: 'name universityId',
+            })
+            .populate({
+                path: 'branchId',
+                select: 'name departmentId',
+                populate: {
+                    path: 'departmentId',
+                    select: 'name collegeId',
+                },
+            })
+            .sort({ createdAt: -1 });
 
         let pagination = null;
 
@@ -378,7 +477,23 @@ exports.getMyStudentBooks = async (req, res) => {
 
         const books = await query;
 
-        const formattedBooks = books.map((book) => formatStudentBookImages(book));
+        const formattedBooks = books.map((book) => {
+            const formatted = formatStudentBookImages(book);
+            return {
+                ...formatted,
+                university: book.universityId ? { _id: book.universityId._id, name: book.universityId.name } : null,
+                college: book.collegeId ? { _id: book.collegeId._id, name: book.collegeId.name } : null,
+                branch: book.branchId
+                    ? {
+                        _id: book.branchId._id,
+                        name: book.branchId.name,
+                        department: book.branchId.departmentId
+                            ? { _id: book.branchId.departmentId._id, name: book.branchId.departmentId.name }
+                            : null,
+                    }
+                    : null,
+            };
+        });
 
         const bundleList = bundles.map((bundle) => ({
             _id: bundle._id,
@@ -443,22 +558,43 @@ exports.getMyStudentBookById = async (req, res) => {
             _id: id,
             userId,
             deletedAt: null,
-        }).populate({
-            path: 'academicDistribution.branchId',
-            select: 'name departmentId',
-            populate: {
-                path: 'departmentId',
-                select: 'name collegeId',
+        })
+            .populate({
+                path: 'universityId',
+                select: 'name',
+            })
+            .populate({
+                path: 'collegeId',
+                select: 'name universityId',
+            })
+            .populate({
+                path: 'branchId',
+                select: 'name departmentId',
                 populate: {
-                    path: 'collegeId',
-                    select: 'name universityId',
+                    path: 'departmentId',
+                    select: 'name collegeId',
                     populate: {
-                        path: 'universityId',
-                        select: 'name',
+                        path: 'collegeId',
+                        select: 'name universityId',
                     },
                 },
-            },
-        });
+            })
+            .populate({
+                path: 'academicDistribution.branchId',
+                select: 'name departmentId',
+                populate: {
+                    path: 'departmentId',
+                    select: 'name collegeId',
+                    populate: {
+                        path: 'collegeId',
+                        select: 'name universityId',
+                        populate: {
+                            path: 'universityId',
+                            select: 'name',
+                        },
+                    },
+                },
+            });
 
         if (!book) {
             return res.status(status.NotFound).json({
@@ -494,9 +630,17 @@ exports.getMyStudentBookById = async (req, res) => {
                 _id: book._id,
                 title: book.title,
                 author: book.author,
-                universityId: book.universityId,
-                collegeId: book.collegeId,
-                branchId: book.branchId,
+                university: book.universityId ? { _id: book.universityId._id, name: book.universityId.name } : null,
+                college: book.collegeId ? { _id: book.collegeId._id, name: book.collegeId.name } : null,
+                branch: book.branchId
+                    ? {
+                        _id: book.branchId._id,
+                        name: book.branchId.name,
+                        department: book.branchId.departmentId
+                            ? { _id: book.branchId.departmentId._id, name: book.branchId.departmentId.name }
+                            : null,
+                    }
+                    : null,
                 semester: book.semester,
                 publisherName: book.publisherName,
                 isbn: book.isbn,
@@ -539,9 +683,30 @@ exports.getMyStudentBookBundles = async (req, res) => {
             .populate({
                 path: 'bookIds',
                 match: { deletedAt: null },
+                populate: [
+                    {
+                        path: 'universityId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'collegeId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'branchId',
+                        select: 'name departmentId',
+                        populate: {
+                            path: 'departmentId',
+                            select: 'name',
+                        },
+                    },
+                ],
             });
 
-        const bundleList = bundles.map((bundle) => buildBundleResponse(bundle, bundle.bookIds || []));
+        const bundleList = bundles.map((bundle) => {
+            const bookArray = Array.isArray(bundle.bookIds) ? bundle.bookIds : [];
+            return buildBundleResponse(bundle, bookArray);
+        });
 
         return res.status(status.OK).json({
             success: true,
@@ -584,6 +749,24 @@ exports.getMyStudentBookBundleById = async (req, res) => {
         }).populate({
             path: 'bookIds',
             match: { deletedAt: null },
+            populate: [
+                {
+                    path: 'universityId',
+                    select: 'name',
+                },
+                {
+                    path: 'collegeId',
+                    select: 'name',
+                },
+                {
+                    path: 'branchId',
+                    select: 'name departmentId',
+                    populate: {
+                        path: 'departmentId',
+                        select: 'name',
+                    },
+                },
+            ],
         });
 
         if (!bundle) {
@@ -674,12 +857,48 @@ exports.updateMyStudentBook = async (req, res) => {
         const updatedBook = await StudentBook.findByIdAndUpdate(id, updateData, {
             new: true,
             runValidators: true,
-        });
+        })
+            .populate({
+                path: 'universityId',
+                select: 'name',
+            })
+            .populate({
+                path: 'collegeId',
+                select: 'name',
+            })
+            .populate({
+                path: 'branchId',
+                select: 'name departmentId',
+                populate: {
+                    path: 'departmentId',
+                    select: 'name',
+                },
+            });
+
+        const formattedBook = formatStudentBookImages(updatedBook);
+        const bookResponse = {
+            ...formattedBook,
+            university: updatedBook.universityId
+                ? { _id: updatedBook.universityId._id, name: updatedBook.universityId.name }
+                : null,
+            college: updatedBook.collegeId
+                ? { _id: updatedBook.collegeId._id, name: updatedBook.collegeId.name }
+                : null,
+            branch: updatedBook.branchId
+                ? {
+                    _id: updatedBook.branchId._id,
+                    name: updatedBook.branchId.name,
+                    department: updatedBook.branchId.departmentId
+                        ? { _id: updatedBook.branchId.departmentId._id, name: updatedBook.branchId.departmentId.name }
+                        : null,
+                }
+                : null,
+        };
 
         return res.status(status.OK).json({
             success: true,
             message: 'Student book updated successfully',
-            data: formatStudentBookImages(updatedBook),
+            data: bookResponse,
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
@@ -725,10 +944,48 @@ exports.changeMyStudentBookStatus = async (req, res) => {
         studentBook.userBookStatus = userBookStatus;
         await studentBook.save();
 
+        const populatedBook = await StudentBook.findById(studentBook._id)
+            .populate({
+                path: 'universityId',
+                select: 'name',
+            })
+            .populate({
+                path: 'collegeId',
+                select: 'name',
+            })
+            .populate({
+                path: 'branchId',
+                select: 'name departmentId',
+                populate: {
+                    path: 'departmentId',
+                    select: 'name',
+                },
+            });
+
+        const formattedBook = formatStudentBookImages(populatedBook);
+        const bookResponse = {
+            ...formattedBook,
+            university: populatedBook.universityId
+                ? { _id: populatedBook.universityId._id, name: populatedBook.universityId.name }
+                : null,
+            college: populatedBook.collegeId
+                ? { _id: populatedBook.collegeId._id, name: populatedBook.collegeId.name }
+                : null,
+            branch: populatedBook.branchId
+                ? {
+                    _id: populatedBook.branchId._id,
+                    name: populatedBook.branchId.name,
+                    department: populatedBook.branchId.departmentId
+                        ? { _id: populatedBook.branchId.departmentId._id, name: populatedBook.branchId.departmentId.name }
+                        : null,
+                }
+                : null,
+        };
+
         return res.status(status.OK).json({
             success: true,
             message: 'Student book status updated successfully',
-            data: formatStudentBookImages(studentBook),
+            data: bookResponse,
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({
