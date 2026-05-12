@@ -423,20 +423,34 @@ exports.getMyStudentBooks = async (req, res) => {
         const userId = req.user.id;
         const { search, adminStatus, userBookStatus, saleStatus, page, limit } = req.query;
 
-        const bundles = await StudentBookBundle.find({
+        // Get ALL bundled book IDs for this user to ensure they are excluded from the single books list
+        const allUserBundles = await StudentBookBundle.find({ userId, deletedAt: null }).select('bookIds');
+        const bundledBookIds = allUserBundles
+            .flatMap((bundle) => (Array.isArray(bundle.bookIds) ? bundle.bookIds : []))
+            .map((id) => String(id))
+            .filter(Boolean);
+
+        const bundleFilter = {
             userId,
             deletedAt: null,
-        })
+        };
+
+        bundleFilter.userBookStatus = { $ne: 'exchange' };
+
+        if (adminStatus) {
+            bundleFilter.adminStatus = adminStatus;
+        }
+
+        if (userBookStatus) {
+            bundleFilter.userBookStatus = userBookStatus;
+        }
+
+        const bundles = await StudentBookBundle.find(bundleFilter)
             .sort({ createdAt: -1 })
             .populate({
                 path: 'bookIds',
                 match: { deletedAt: null },
             });
-
-        const bundledBookIds = bundles
-            .flatMap((bundle) => Array.isArray(bundle.bookIds) ? bundle.bookIds : [])
-            .map((bookId) => String(bookId?._id || bookId))
-            .filter(Boolean);
 
         const filter = {
             userId,
@@ -467,6 +481,8 @@ exports.getMyStudentBooks = async (req, res) => {
         if (saleStatus) {
             filter.saleStatus = saleStatus;
         }
+
+        filter.exchangeEnabled = false;
 
         const total = await StudentBook.countDocuments(filter);
 
@@ -552,16 +568,19 @@ exports.getMyStudentBooks = async (req, res) => {
                     userId,
                     deletedAt: null,
                     adminStatus: 'pending',
+                    exchangeEnabled: false,
                 }),
                 acceptedBooks: await StudentBook.countDocuments({
                     userId,
                     deletedAt: null,
                     adminStatus: 'accepted',
+                    exchangeEnabled: false,
                 }),
                 rejectedBooks: await StudentBook.countDocuments({
                     userId,
                     deletedAt: null,
                     adminStatus: 'rejected',
+                    exchangeEnabled: false,
                 }),
             },
         });
