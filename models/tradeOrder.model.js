@@ -7,6 +7,11 @@ const tradeItemSchema = new mongoose.Schema(
             ref: 'Book',
             required: true,
         },
+        bookSource: {
+            type: String,
+            enum: ['book', 'student-book'],
+            default: 'book',
+        },
         title: {
             type: String,
             required: true,
@@ -70,6 +75,54 @@ const tradeOrderSchema = new mongoose.Schema(
             type: Number,
             default: 0,
             min: 0,
+        },
+        tradeInCredit: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        exchangeCredit: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        exchangeStatus: {
+            type: String,
+            enum: ['not_required', 'pending_review', 'approved', 'rejected', 'paid'],
+            default: 'not_required',
+        },
+        exchangeReviewedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Admin',
+            default: null,
+        },
+        exchangeReviewedAt: {
+            type: Date,
+            default: null,
+        },
+        exchangeReviewNote: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        exchangeApprovedAmount: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        exchangePaidAmount: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        exchangePaidAt: {
+            type: Date,
+            default: null,
+        },
+        exchangePaymentReference: {
+            type: String,
+            trim: true,
+            default: '',
         },
         payableAmount: {
             type: Number,

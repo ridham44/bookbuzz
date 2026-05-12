@@ -1,336 +1,1349 @@
-# BookBuzz API Guide
+# BookBuzz API Documentation - Student & User APIs
 
-This README explains how to use the user-facing book APIs:
+Complete guide for all Student and User-related API endpoints in BookBuzz application.
 
-- `GET /api/users/books` (public)
-- `GET /api/users/books/academic` (student auth required)
-- Student cart APIs under `/api/users/cart` (student auth required)
+## Pinned Admin APIs
 
-## Base URL
+Use these endpoints for admin student-insight views:
 
-Use your server URL, for example:
+- `GET /api/admin/students/:studentId/orders`
+- `GET /api/admin/students/:studentId/cart`
+- `GET /api/admin/students/:studentId/selling-history`
+- `GET /api/admin/students/:studentId/saved-books`
+- `GET /api/admin-student-books/items?itemType=book|bundle|all`
+- `PATCH /api/admin-student-books/items/:itemType/:id/review`
+- `GET /api/admin/orders`
+- `GET /api/admin/orders/:id`
+- `PATCH /api/admin/orders/:id/exchange-status`
 
-- `http://localhost:5000`
+All of these endpoints require an admin token.
 
-So full endpoints become:
+## Table of Contents
+1. [Authentication](#authentication)
+2. [Academic Structure APIs](#academic-structure-apis)
+   - [University APIs](#university-apis)
+   - [College APIs](#college-apis)
+   - [Department APIs](#department-apis)
+   - [Branch APIs](#branch-apis)
+3. [Student Registration & Login APIs](#student-registration--login-apis)
+4. [Student Profile APIs](#student-profile-apis)
+5. [Shopping/Cart APIs](#shoppingcart-apis)
+6. [Student Books (Sell/Trade) APIs](#student-books-selltrade-apis)
+7. [Purchase APIs](#purchase-apis)
+8. [Error Responses](#error-responses)
 
-- `http://localhost:5000/api/users/books`
-- `http://localhost:5000/api/users/books/academic`
-- `http://localhost:5000/api/users/cart`
+---
 
-## 1) Public Books API
+## Authentication
 
-### Endpoint
+### Token-Based Authentication
+Most endpoints require JWT authentication. Include the token in the request header:
 
-`GET /api/users/books`
-
-### Auth
-
-No token required.
-
-### Query Filters
-
-All filters are optional.
-
-- `search` : text search in title, author, publisherName, isbn, language, edition
-- `bookType` : `Old Book` or `New Book`
-- `language` : language text (partial match)
-- `publisherId` : publisher ObjectId
-- `branchId` : branch ObjectId (filters books distributed to this branch)
-- `semester` : number (works with `branchId`; checks semester inside academic distribution)
-- `minPrice` : minimum `sellingPrice`
-- `maxPrice` : maximum `sellingPrice`
-- `page` : page number for pagination
-- `limit` : records per page for pagination
-
-### Pagination Rules
-
-- Pagination is applied **only when both** `page` and `limit` are provided.
-- If `page` and `limit` are missing, API returns **all matching books**.
-
-### Example Requests
-
-Get all active books:
-
-```bash
-curl "http://localhost:5000/api/users/books"
 ```
-curl "http://localhost:5000/api/users/books?search=physics&minPrice=100&maxPrice=500"
+Authorization: Bearer <your_jwt_token>
 ```
 
-Branch + semester filter:
+### User Roles
+- `student` - Student user
+- `user` - Regular user/buyer
+- `admin` - Administrator
 
-```bash
-curl "http://localhost:5000/api/users/books?branchId=67f01c2a88f7c7f2f6a1abcd&semester=3"
+---
+
+## Academic Structure APIs
+
+These APIs provide access to the hierarchical academic structure of universities, colleges, departments, and branches. Students use these to select their academic details during registration.
+
+### University APIs
+
+#### 1. Get All Universities
+**Endpoint:** `GET /api/universities`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch all universities with pagination and search support.
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+search: <string> (optional, search by university name)
+status: <string> (optional, values: Active, Inactive, Pending)
+state: <string> (optional, filter by state)
+country: <string> (optional, filter by country)
 ```
 
-With pagination:
-
-```bash
-curl "http://localhost:5000/api/users/books?search=math&page=1&limit=10"
-```
-
-### Response Shape
-
-Without pagination:
-
-  "total": 0
-}
-```
-
-With pagination:
-
+**Success Response (200):**
 ```json
 {
   "success": true,
-    "limit": 10,
-    "totalPages": 5
+  "message": "Universities fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "name": "Mumbai University",
+      "country": "India",
+      "state": "Maharashtra",
+      "city": "Mumbai",
+      "pincode": "400001",
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    },
+    {
+      "_id": "507f1f77bcf86cd799439012",
+      "name": "Delhi University",
+      "country": "India",
+      "state": "Delhi",
+      "city": "New Delhi",
+      "pincode": "110007",
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 5,
+    "totalRecords": 50
   }
 }
 ```
 
-## 2) Student Academic Books API
+  ### 5A. Get Order History (My Orders)
+  **Endpoint:** `GET /api/users/trade-orders/my`
 
-### Endpoint
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
 
-`GET /api/users/books/academic`
+  **Description:** Fetch trade orders (buy/sell) placed by the logged-in student. Returns buy/sell items and order totals.
 
-### Auth
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "_id": "64abc...",
+        "tradeOrderId": "TRD-2026-0001",
+        "buyItems": [
+          {
+            "bookId": "69d656cf5b0f13d66837e5e0",
+            "book": {
+              "_id": "69d656cf5b0f13d66837e5e0",
+              "title": "CODING NINJA TETING",
+              "author": "TESTING BOOK",
+              "coverImage": "https://ik.imagekit.io/your_imagekit_id/books/punakha-dzong-1775654603540.jpg"
+            },
+            "quantity": 1,
+            "unitPrice": 2400,
+            "lineTotal": 2400
+          }
+        ],
+        "sellItems": [],
+        "buySubtotal": 2400,
+        "sellCredit": 0,
+        "payableAmount": 2440,
+        "shippingCharge": 40,
+        "status": "Completed",
+        "createdAt": "2026-05-08T12:00:00Z"
+      }
+    ]
+  }
+  ```
 
-Student token required.
-```http
-Authorization: Bearer <student_access_token>
+  ---
+
+  ### 5B. Get Order By ID
+  **Endpoint:** `GET /api/users/trade-orders/:id`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Description:** Fetch a single trade order by its MongoDB `_id`. Use this when opening one order from order history.
+
+  **URL Parameters:**
+  ```
+  id: <trade_order_id> (MongoDB ObjectId)
+  ```
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "_id": "64abc...",
+      "tradeOrderId": "TRD-2026-0001",
+      "studentId": "69fdd...",
+      "addressId": {
+        "_id": "507f1f77bcf86cd799439099",
+        "label": "Home",
+        "fullName": "John Doe",
+        "phone": "9876543210",
+        "addressLine1": "123, Main Street",
+        "addressLine2": "Near Central Park",
+        "city": "Mumbai",
+        "state": "Maharashtra",
+        "country": "India",
+        "pincode": "400001",
+        "isDefault": true
+      },
+      "shippingAddress": {
+        "fullName": "John Doe",
+        "phone": "9876543210",
+        "addressLine1": "123, Main Street",
+        "addressLine2": "Near Central Park",
+        "city": "Mumbai",
+        "state": "Maharashtra",
+        "country": "India",
+        "pincode": "400001"
+      },
+      "buyItems": [
+        {
+          "bookId": "69d656cf5b0f13d66837e5e0",
+          "title": "CODING NINJA TETING",
+          "quantity": 1,
+          "unitPrice": 2400,
+          "lineTotal": 2400,
+          "itemType": "buy"
+        }
+      ],
+      "sellItems": [],
+      "buySubtotal": 2400,
+      "sellCredit": 0,
+      "shippingCharge": 40,
+      "payableAmount": 2440,
+      "status": "Completed",
+      "createdAt": "2026-05-08T12:00:00Z",
+      "updatedAt": "2026-05-08T12:05:00Z"
+    }
+  }
+  ```
+
+  ---
+
+  ### Saved Books (Wishlist)
+
+  #### 1. Save a Book
+  **Endpoint:** `POST /api/users/saved-books`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Request Body:**
+  ```json
+  {
+    "bookId": "507f1f77bcf86cd799439011"
+  }
+  ```
+
+  **Success Response (201):**
+  ```json
+  {
+    "success": true,
+    "message": "Book saved",
+    "data": {
+      "_id": "64def...",
+      "studentId": "69fdd...",
+      "bookId": "507f1f77bcf86cd799439011",
+      "createdAt": "2026-05-08T12:00:00Z"
+    }
+  }
+  ```
+
+  #### 2. Get Saved Books
+  **Endpoint:** `GET /api/users/saved-books`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "_id": "64def...",
+        "bookId": "507f1f77bcf86cd799439011",
+        "title": "Advanced Mathematics",
+        "author": "John Smith",
+        "sellingPrice": 399,
+        "coverImage": "https://ik.imagekit.io/your_imagekit_id/books/advanced-math-1715151515.jpg",
+        "savedAt": "2026-05-08T12:00:00Z"
+      }
+    ]
+  }
+  ```
+
+  #### 3. Remove Saved Book
+  **Endpoint:** `DELETE /api/users/saved-books/:bookId`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "message": "Saved book removed"
+  }
+  ```
+
+
+---
+
+#### 2. Get University By ID
+**Endpoint:** `GET /api/universities/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch details of a specific university.
+
+**URL Parameters:**
+```
+id: <university_id> (MongoDB ObjectId)
 ```
 
-### What This API Returns
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "University fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "name": "Mumbai University",
+    "country": "India",
+    "state": "Maharashtra",
+    "city": "Mumbai",
+    "pincode": "400001",
+    "status": "Active",
+    "createdAt": "2024-01-15T10:30:00Z",
+    "updatedAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
 
-- Books mapped to the logged-in student's `branchId`
-- If `currentSemester` exists, only books valid for that semester are returned
-- Student must exist and must complete academic details
+---
 
-If academic details are not completed, API returns error:
+### College APIs
 
+#### 1. Get All Colleges
+**Endpoint:** `GET /api/colleges`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch all colleges with pagination, search, and filtering support.
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+search: <string> (optional, search by college name)
+universityId: <string> (optional, filter by university)
+status: <string> (optional, values: Active, Inactive)
+state: <string> (optional, filter by state)
+city: <string> (optional, filter by city)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Colleges fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439021",
+      "name": "IIT Mumbai",
+      "universityId": "507f1f77bcf86cd799439011",
+      "country": "India",
+      "state": "Maharashtra",
+      "city": "Mumbai",
+      "pincode": "400076",
+      "address": "IIT Bombay, Powai, Mumbai",
+      "contactName": "Dr. John Smith",
+      "email": "info@iitb.ac.in",
+      "phone": "9876543210",
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    },
+    {
+      "_id": "507f1f77bcf86cd799439022",
+      "name": "NIT Mumbai",
+      "universityId": "507f1f77bcf86cd799439011",
+      "country": "India",
+      "state": "Maharashtra",
+      "city": "Mumbai",
+      "pincode": "400078",
+      "address": "NIT Bombay Campus",
+      "contactName": "Dr. Jane Doe",
+      "email": "info@nitb.ac.in",
+      "phone": "9876543211",
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 10,
+    "totalRecords": 100
+  }
+}
+```
+
+---
+
+#### 2. Get College By ID
+**Endpoint:** `GET /api/colleges/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch details of a specific college.
+
+**URL Parameters:**
+```
+id: <college_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "College fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439021",
+    "name": "IIT Mumbai",
+    "universityId": "507f1f77bcf86cd799439011",
+    "country": "India",
+    "state": "Maharashtra",
+    "city": "Mumbai",
+    "pincode": "400076",
+    "address": "IIT Bombay, Powai, Mumbai",
+    "contactName": "Dr. John Smith",
+    "email": "info@iitb.ac.in",
+    "phone": "9876543210",
+    "status": "Active",
+    "createdAt": "2024-01-15T10:30:00Z",
+    "updatedAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### Department APIs
+
+#### 1. Get All Departments
+**Endpoint:** `GET /api/departments`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch all departments with pagination, search, and filtering support.
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+search: <string> (optional, search by department name)
+collegeId: <string> (optional, filter by college)
+status: <string> (optional, values: Active, Inactive)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Departments fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439031",
+      "name": "Computer Science",
+      "collegeId": "507f1f77bcf86cd799439021",
+      "collegeName": "IIT Mumbai",
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    },
+    {
+      "_id": "507f1f77bcf86cd799439032",
+      "name": "Electronics Engineering",
+      "collegeId": "507f1f77bcf86cd799439021",
+      "collegeName": "IIT Mumbai",
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    },
+    {
+      "_id": "507f1f77bcf86cd799439033",
+      "name": "Mechanical Engineering",
+      "collegeId": "507f1f77bcf86cd799439021",
+      "collegeName": "IIT Mumbai",
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 5,
+    "totalRecords": 45
+  }
+}
+```
+
+---
+
+#### 2. Get Department By ID
+**Endpoint:** `GET /api/departments/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch details of a specific department.
+
+**URL Parameters:**
+```
+id: <department_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Department fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439031",
+    "name": "Computer Science",
+    "collegeId": "507f1f77bcf86cd799439021",
+    "collegeName": "IIT Mumbai",
+    "status": "Active",
+    "createdAt": "2024-01-15T10:30:00Z",
+    "updatedAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+### Branch APIs
+
+#### 1. Get All Branches
+**Endpoint:** `GET /api/branches`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch all branches with pagination, search, and filtering support. Branches represent different specializations/streams within a department.
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+search: <string> (optional, search by branch name)
+departmentId: <string> (optional, filter by department)
+status: <string> (optional, values: Active, Inactive)
+duration: <number> (optional, filter by course duration in years)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Branches fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439041",
+      "name": "Computer Science (UG)",
+      "departmentId": "507f1f77bcf86cd799439031",
+      "departmentName": "Computer Science",
+      "duration": 4,
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    },
+    {
+      "_id": "507f1f77bcf86cd799439042",
+      "name": "Computer Science (Advanced)",
+      "departmentId": "507f1f77bcf86cd799439031",
+      "departmentName": "Computer Science",
+      "duration": 2,
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    },
+    {
+      "_id": "507f1f77bcf86cd799439043",
+      "name": "Electronics Engineering",
+      "departmentId": "507f1f77bcf86cd799439032",
+      "departmentName": "Electronics Engineering",
+      "duration": 4,
+      "status": "Active",
+      "createdAt": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 3,
+    "totalRecords": 28
+  }
+}
+```
+
+---
+
+#### 2. Get Branch By ID
+**Endpoint:** `GET /api/branches/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch details of a specific branch.
+
+**URL Parameters:**
+```
+id: <branch_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Branch fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439041",
+    "name": "Computer Science (UG)",
+    "departmentId": "507f1f77bcf86cd799439031",
+    "departmentName": "Computer Science",
+    "duration": 4,
+    "status": "Active",
+    "createdAt": "2024-01-15T10:30:00Z",
+    "updatedAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+---
+
+## Student Registration & Login APIs
+
+### 1. Send Registration OTP
+**Endpoint:** `POST /api/students/send-register-otp`
+
+**Description:** Initiate student registration with OTP verification. Upload profile image (optional).
+
+**Headers:**
+```
+Content-Type: multipart/form-data
+```
+
+**Request Body:**
+```json
+{
+  "fullName": "John Doe",
+  "email": "john@example.com",
+  "phone": "9876543210",
+  "dateOfBirth": "2002-01-15",
+  "gender": "Male",
+  "city": "Mumbai",
+  "state": "Maharashtra",
+  "country": "India",
+  "pincode": "400001",
+  "permanentAddress": "123, Main Street, Mumbai",
+  "profileImage": <file>
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "OTP sent successfully",
+  "data": {
+    "phone": "9876543210",
+    "otp": "123456"
+  }
+}
+```
+
+**Validation Rules:**
+- `fullName` - Required, string
+- `email` - Required, valid email format
+- `phone` - Required, 10-digit number
+- `dateOfBirth` - Required, valid date
+- `gender` - Required, must be one of: "Male", "Female", "Other"
+- `city` - Required, string
+- `state` - Required, string
+- `country` - Optional, defaults to "India"
+- `pincode` - Required, string
+- `permanentAddress` - Required, string
+- `profileImage` - Optional, image file
+
+---
+
+### 2. Resend Registration OTP
+**Endpoint:** `POST /api/students/resend-register-otp`
+
+**Description:** Resend OTP if not received initially.
+
+**Request Body:**
+```json
+{
+  "phone": "9876543210"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "OTP resent successfully",
+  "data": {
+    "phone": "9876543210",
+    "otp": "123456"
+  }
+}
+```
+
+---
+
+### 3. Verify Registration OTP
+**Endpoint:** `POST /api/students/verify-register-otp`
+
+**Description:** Verify OTP to complete student registration. Student account is created after successful verification.
+
+**Request Body:**
+```json
+{
+  "phone": "9876543210",
+  "otp": "123456"
+}
+```
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Student registered successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "fullName": "John Doe",
+    "email": "john@example.com",
+    "phone": "9876543210",
+    "dateOfBirth": "2002-01-15",
+    "gender": "Male",
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "country": "India",
+    "pincode": "400001",
+    "permanentAddress": "123, Main Street, Mumbai",
+    "profileImage": "profile_image_url",
+    "role": "student",
+    "isPhoneVerified": true,
+    "academicDetailsCompleted": false,
+    "status": "Active"
+  }
+}
+```
+
+---
+
+### 4. Send Login OTP
+**Endpoint:** `POST /api/students/send-login-otp`
+
+**Description:** Send OTP to student's phone for login.
+
+**Request Body:**
+```json
+{
+  "phone": "9876543210"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "OTP sent successfully",
+  "data": {
+    "phone": "9876543210",
+    "otp": "123456"
+  }
+}
+```
+
+---
+
+### 5. Resend Login OTP
+**Endpoint:** `POST /api/students/resend-login-otp`
+
+**Description:** Resend login OTP if not received.
+
+**Request Body:**
+```json
+{
+  "phone": "9876543210"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "OTP resent successfully",
+  "data": {
+    "phone": "9876543210",
+    "otp": "123456"
+  }
+}
+```
+
+---
+
+### 6. Verify Login OTP
+**Endpoint:** `POST /api/students/verify-login-otp`
+
+**Description:** Verify login OTP and get JWT token for authentication.
+
+**Request Body:**
+```json
+{
+  "phone": "9876543210",
+  "otp": "123456"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Login successful",
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "student": {
+      "_id": "507f1f77bcf86cd799439011",
+      "fullName": "John Doe",
+      "email": "john@example.com",
+      "phone": "9876543210",
+      "role": "student"
+    }
+  }
+}
+```
+
+---
+
+## Student Profile APIs
+
+### 1. Add/Update Academic Details
+**Endpoint:** `PUT /api/students/academic-details`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Complete or update student's academic details.
+
+**Request Body:**
+```json
+{
+  "universityId": "507f1f77bcf86cd799439011",
+  "collegeId": "507f1f77bcf86cd799439012",
+  "departmentId": "507f1f77bcf86cd799439013",
+  "branchId": "507f1f77bcf86cd799439014",
+  "enrollmentDate": "2020-07-20",
+  "currentSemester": 5,
+  "completedCredits": 60,
+  "totalCredits": 120
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Academic details added successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "fullName": "John Doe",
+    "email": "john@example.com",
+    "academicDetailsCompleted": true,
+    "universityId": "507f1f77bcf86cd799439011",
+    "collegeId": "507f1f77bcf86cd799439012",
+    "departmentId": "507f1f77bcf86cd799439013",
+    "branchId": "507f1f77bcf86cd799439014",
+    "enrollmentDate": "2020-07-20",
+    "currentSemester": 5,
+    "completedCredits": 60,
+    "totalCredits": 120
+  }
+}
+```
+
+**Validation Rules:**
+- `universityId` - Required, valid MongoDB ObjectId
+- `collegeId` - Required, valid MongoDB ObjectId
+- `departmentId` - Required, valid MongoDB ObjectId
+- `branchId` - Required, valid MongoDB ObjectId
+- `enrollmentDate` - Required, valid date
+- `currentSemester` - Required, number
+- `completedCredits` - Optional, number
+- `totalCredits` - Optional, number
+
+---
+
+### 2. Get Student By ID
+**Endpoint:** `GET /api/students/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user, student
+
+**Description:** Fetch student details by student ID.
+
+**URL Parameters:**
+```
+id: <student_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "personalInformation": {
+      "fullLegalName": "John Doe",
+      "emailAddress": "john@example.com",
+      "phoneNumber": "9876543210",
+      "dateOfBirth": "2002-01-15",
+      "gender": "Male",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "country": "India",
+      "pincode": "400001",
+      "permanentAddress": "123, Main Street, Mumbai",
+      "profileImage": "profile_image_url"
+    },
+    "academicProfile": {
+      "universityId": "507f1f77bcf86cd799439011",
+      "university": "Mumbai University",
+      "affiliatedCollege": "IIT Mumbai",
+      "collegeId": "507f1f77bcf86cd799439021",
+      "department": "Computer Science",
+      "departmentId": "507f1f77bcf86cd799439031",
+      "branch": "Computer Science (UG)",
+      "branchId": "507f1f77bcf86cd799439041",
+      "courseMajor": "Software Engineering",
+      "facultyAdvisor": "Dr. John Smith",
+      "enrollmentDate": "2020-07-20",
+      "currentSemester": 5,
+      "completedCredits": 60,
+      "totalCredits": 120,
+      "collegeCode": "IITB",
+      "branchCode": "CSE-UG",
+      "creditSummary": "60 / 120",
+      "status": "Active"
+    }
+  }
+}
+```
+
+---
+
+### 3. Get All Students
+**Endpoint:** `GET /api/students`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch all students with pagination support.
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+search: <string> (optional, search by name or email)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Students fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "fullName": "John Doe",
+      "email": "john@example.com",
+      "phone": "9876543210",
+      "role": "student",
+      "status": "Active"
+    },
+    {
+      "_id": "507f1f77bcf86cd799439012",
+      "fullName": "Jane Smith",
+      "email": "jane@example.com",
+      "phone": "9876543211",
+      "role": "student",
+      "status": "Active"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 10,
+    "totalRecords": 100
+  }
+}
+```
+
+---
+
+## Shopping/Cart APIs
+
+### 1. Get Public Books
+**Endpoint:** `GET /api/users/books`
+
+**Authentication:** Not Required
+
+**Description:** Fetch all publicly available books for browsing.
+
+**Query Parameters:**
+```
+page: <number> (optional)
+limit: <number> (optional)
+category: <string> (optional)
+priceMin: <number> (optional)
+priceMax: <number> (optional)
+search: <string> (optional)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Books fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "title": "Mathematics - Advanced Algebra",
+      "author": "John Smith",
+      "publisherName": "XYZ Publishers",
+      "isbn": "978-3-16-148410-0",
+      "bookType": "Textbook",
+      "language": "English",
+      "edition": "2nd",
+      "originalPrice": 599,
+      "sellingPrice": 399,
+      "stock": 50,
+      "coverImage": "image_url",
+      "status": "Active"
+    }
+  ]
+}
+```
+
+---
+
+### 2. Get Books for Logged-In Student
+**Endpoint:** `GET /api/users/books/academic`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Fetch books relevant to student's academic branch and semester.
+
+**Query Parameters:**
+```
+semester: <number> (optional)
+branch: <string> (optional)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Academic books fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "title": "Advanced Mathematics",
+      "author": "John Smith",
+      "publisherName": "XYZ Publishers",
+      "originalPrice": 599,
+      "sellingPrice": 399,
+      "academicDistribution": {
+        "semester": 5,
+        "branch": "Computer Science"
+      }
+    }
+  ]
+}
+```
+
+---
+
+### 2A. Get Book Details By ID (Admin/User)
+**Endpoint:** `GET /api/books/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin, user
+
+**Description:** Fetch complete details of one book by ID, including enriched academic distribution hierarchy.
+
+**URL Parameters:**
+```
+id: <book_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "title": "Advanced Mathematics",
+    "author": "John Smith",
+    "publisherId": "507f1f77bcf86cd799439099",
+    "publisherName": "XYZ Publishers",
+    "isbn": "978-3-16-148410-0",
+    "bookType": "New Book",
+    "language": "English",
+    "edition": "2nd",
+    "originalPrice": 599,
+    "sellingPrice": 399,
+    "stock": 50,
+    "coverImage": "https://ik.imagekit.io/your_imagekit_id/books/advanced-math-1715151515.jpg",
+    "status": "Active",
+    "academicDistribution": [
+      {
+        "branchId": "507f1f77bcf86cd799439201",
+        "branchName": "Computer Science",
+        "departmentId": "507f1f77bcf86cd799439301",
+        "departmentName": "Engineering",
+        "collegeId": "507f1f77bcf86cd799439401",
+        "collegeName": "IIT Mumbai",
+        "universityId": "507f1f77bcf86cd799439501",
+        "universityName": "Mumbai University",
+        "semesters": [1, 2, 3]
+      }
+    ],
+    "createdAt": "2026-05-08T10:30:00Z",
+    "updatedAt": "2026-05-08T10:30:00Z"
+  }
+}
+```
+
+**Error Response (404):**
 ```json
 {
   "success": false,
-  "message": "Please complete academic details first"
-}
-```
-
-### Query Filters
-
-All filters are optional:
-
-- `search`
-- `bookType`
-- `language`
-- `minPrice`
-- `maxPrice`
-- `page`
-- `limit`
-- Pagination is applied only when both `page` and `limit` are provided.
-- If pagination is not provided, API returns all matching books for that logged-in student context.
-
-### Example Requests
-
-Without pagination:
-
-```bash
-curl "http://localhost:5000/api/users/books/academic" \
-```
-
-With filters + pagination:
-
-```bash
-curl "http://localhost:5000/api/users/books/academic?search=chemistry&minPrice=100&page=2&limit=5" \
-  -H "Authorization: Bearer <student_access_token>"
-```
-
-### Response Shape
-
-Without pagination:
-
-```json
-{
-  "success": true,
-  "data": [],
-  "pagination": null,
-  "total": 0,
-  "studentAcademicContext": {
-    "branchId": "67f01c2a88f7c7f2f6a1abcd",
-    "semester": 4
-  }
-{
-  "success": true,
-  "data": [],
-  "pagination": {
-    "total": 15,
-    "page": 1,
-    "limit": 10,
-    "totalPages": 2
-  },
-    "branchId": "67f01c2a88f7c7f2f6a1abcd",
-    "semester": 4
-  }
-}
-```
-
-## Notes
-
-- These are user APIs separated from admin book APIs.
-- Admin routes still exist under `/api/books`.
-- User routes are under `/api/users`.
-- Frontend integration for admin book APIs is documented in `BOOK_API_FRONTEND_README.md`.
-
-## 3) Student Cart APIs (Buy & Sell)
-
-All cart APIs are for logged-in students only. Students can add new books to **buy** and old books to **sell** (trade-in) in the same cart.
-
-### Auth Header
-
-```http
-Authorization: Bearer <student_access_token>
-```
-
----
-
-## 3.1 Add New Book To Buy
-
-### Endpoint
-
-`POST /api/users/cart`
-
-### Request Body
-
-```json
-{
-  "bookId": "67f01c2a88f7c7f2f6a1abcd",
-  "quantity": 2
-}
-```
-
-### Rules
-
-- `bookId` is required (ObjectId of the book to purchase).
-- `quantity` must be an integer greater than 0.
-- If the same book already exists in the buy cart, the quantity is increased.
-- Quantity cannot exceed available book stock.
-- Book must exist and be active (not deleted).
-
-### Response
-
-```json
-{
-  "success": true,
-  "message": "Book added to cart successfully",
-  "data": {
-    "studentId": "67f0...",
-    "totalItems": 3,
-    "totalBuyItems": 2,
-    "totalSellItems": 1,
-    "buySubtotal": 998,
-    "sellCredit": 250,
-    "payableAmount": 748,
-    "items": []
-  }
+  "message": "Book not found"
 }
 ```
 
 ---
 
-## 3.2 Add Old Book To Sell (Trade-In)
+### 3. Add Item to Cart
+**Endpoint:** `POST /api/users/cart`
 
-### Endpoint
+**Authentication:** Required (JWT Token)
+**Role:** student
 
-`POST /api/users/cart/sell`
+**Description:** Add a book to student's shopping cart.
 
-### Request Body
-
+**Request Body:**
 ```json
 {
-  "bookId": "67f01c2a88f7c7f2f6a1abcd",
+  "bookId": "507f1f77bcf86cd799439011",
   "quantity": 1
 }
 ```
 
-### Parameters
-
-- `bookId` (required): ObjectId of the old book to sell.
-- `quantity` (required): Number of copies to sell (integer, > 0).
-
-### Rules
-
-- Book must be active and have `tradeInEnabled = true`.
-- Quantity must be greater than 0.
-- Same book can be added to both buy and sell sections of the cart.
-- Sell items are kept separate from buy items internally.
-- Sell credit is calculated only from admin-set `buybackPercentage`.
-
-### Response
-
+**Success Response (200):**
 ```json
 {
   "success": true,
-  "message": "Old book added to cart for trade-in",
+  "message": "Item added to cart successfully",
   "data": {
-    "studentId": "67f0...",
-    "totalItems": 3,
-    "totalBuyItems": 2,
-    "totalSellItems": 1,
-    "buySubtotal": 998,
-    "sellCredit": 250,
-    "payableAmount": 748,
-    "items": []
+    "_id": "507f1f77bcf86cd799439021",
+    "studentId": "507f1f77bcf86cd799439001",
+    "items": [
+      {
+        "_id": "507f1f77bcf86cd799439022",
+        "bookId": "507f1f77bcf86cd799439011",
+        "quantity": 1,
+        "title": "Advanced Mathematics",
+        "sellingPrice": 399,
+        "subtotal": 399
+      }
+    ],
+    "totalAmount": 399,
+    "status": "Active"
   }
 }
 ```
 
 ---
 
-## 3.3 Get Cart (Both Buy & Sell)
+### 4. Add Sell Book to Cart (Trade-In or Exchange)
+**Endpoint:** `POST /api/users/cart/sell`
 
-### Endpoint
+**Authentication:** Required (JWT Token)
+**Role:** student
 
-`GET /api/users/cart`
+**Description:** Add a book for selling/trading to cart. Supports both:
+- **Regular trade-in books**: Books from the platform's catalog with buyback enabled
+- **Exchange books**: Student-created exchange listings with exchangeEnabled=true
 
-### Response
+The system automatically detects the book source:
+- First tries to find the book in StudentBook collection (exchange listings)
+- If not found, looks in the Book collection (trade-in books)
 
-Returns the complete cart with both buy and sell items, calculated totals, and trade-in credit.
+**Request Body:**
+```json
+{
+  "bookId": "507f1f77bcf86cd799439011",
+  "quantity": 1
+}
+```
 
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Book added for trade-in",
+  "data": {
+    "studentId": "507f1f77bcf86cd799439001",
+    "totalItems": 2,
+    "totalBuyItems": 1,
+    "totalSellItems": 1,
+    "buySubtotal": 399,
+    "tradeInCredit": 0,
+    "exchangeCredit": 150,
+    "sellCredit": 150,
+    "payableAmount": 399,
+    "items": [
+      {
+        "itemType": "buy",
+        "bookId": "507f1f77bcf86cd799439010",
+        "book": {
+          "_id": "507f1f77bcf86cd799439010",
+          "title": "Advanced Mathematics",
+          "author": "John Smith",
+          "originalPrice": 599,
+          "sellingPrice": 399,
+          "buybackPercentage": 40,
+          "stock": 50
+        },
+        "quantity": 1,
+        "unitPrice": 399,
+        "lineTotal": 399
+      },
+      {
+        "itemType": "sell",
+        "creditType": "exchange",
+        "bookId": "507f1f77bcf86cd799439011",
+        "book": {
+          "_id": "507f1f77bcf86cd799439011",
+          "title": "Data Structures",
+          "author": "Alice Johnson",
+          "originalPrice": 450,
+          "estimatedEarningPrice": 150
+        },
+        "quantity": 1,
+        "unitPrice": 150,
+        "lineTotal": 150
+      }
+    ],
+    "buyItems": [...],
+    "sellItems": [...],
+    "tradeInItems": [],
+    "exchangeItems": [...]
+  }
+}
+```
+
+**Error Response - Exchange Not Enabled (400):**
+```json
+{
+  "success": false,
+  "message": "This book is not enabled for exchange"
+}
+```
+
+**Error Response - Trade-In Not Enabled (400):**
+```json
+{
+  "success": false,
+  "message": "This book is not enabled for trade-in"
+}
+```
+
+**Error Response - Book Not Found (404):**
+```json
+{
+  "success": false,
+  "message": "Exchange or trade-in book not found"
+}
+```
+
+---
+
+### 5. Get My Cart
+**Endpoint:** `GET /api/users/cart`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Retrieve the current student's shopping cart with all items (buy + sell/trade-in/exchange items).
+
+**Success Response (200):**
 ```json
 {
   "success": true,
   "data": {
-    "studentId": "67f0...",
-    "totalItems": 3,
-    "totalBuyItems": 2,
+    "studentId": "507f1f77bcf86cd799439001",
+    "totalItems": 2,
+    "totalBuyItems": 1,
     "totalSellItems": 1,
-    "buySubtotal": 998,
-    "sellCredit": 250,
-    "payableAmount": 748,
+    "buySubtotal": 399,
+    "tradeInCredit": 0,
+    "exchangeCredit": 150,
+    "sellCredit": 150,
+    "payableAmount": 399,
     "items": [
       {
-        "bookId": "67f0...",
-        "title": "Physics Fundamentals",
-        "author": "H.C. Verma",
-        "edition": "4th",
-        "quantity": 2,
-        "unitPrice": 499,
-        "lineTotal": 998,
         "itemType": "buy",
-        "stock": 10
+        "bookId": "507f1f77bcf86cd799439010",
+        "bookSource": "book",
+        "book": {
+          "_id": "507f1f77bcf86cd799439010",
+          "title": "Advanced Mathematics",
+          "author": "John Smith",
+          "originalPrice": 599,
+          "sellingPrice": 399,
+          "buybackPercentage": 40,
+          "tradeInEnabled": true,
+          "stock": 50,
+          "status": "Active"
+        },
+        "quantity": 1,
+        "unitPrice": 399,
+        "lineTotal": 399,
+        "stock": 50,
+        "buybackPercentage": 40
       },
       {
-        "bookId": "67f1...",
-        "title": "Modern Chemistry",
-        "author": "Unknown",
-        "edition": "3rd",
+        "itemType": "sell",
+        "creditType": "exchange",
+        "bookId": "507f1f77bcf86cd799439011",
+        "bookSource": "student-book",
+        "book": {
+          "_id": "507f1f77bcf86cd799439011",
+          "title": "Data Structures",
+          "author": "Alice Johnson",
+          "originalPrice": 450,
+          "estimatedEarningPrice": 150,
+          "exchangeEnabled": true,
+          "quantity": 5
+        },
         "quantity": 1,
-        "originalPrice": 350,
-        "buybackPercentage": 80,
-        "unitCredit": 280,
-        "lineCredit": 280,
-        "itemType": "sell"
+        "unitPrice": 150,
+        "lineTotal": 150
       }
     ],
     "buyItems": [...],
@@ -339,316 +1352,1757 @@ Returns the complete cart with both buy and sell items, calculated totals, and t
 }
 ```
 
-### Response Breakdown
-
-- `totalItems`: Total count of all items (buy + sell).
-- `totalBuyItems`: Count of items to purchase.
-- `totalSellItems`: Count of items to sell.
-- `buySubtotal`: Sum of all buy item line totals.
-- `sellCredit`: Sum of all sell item trade-in credits.
-- `payableAmount`: Final amount to pay = max(buySubtotal - sellCredit, 0).
-- `itemType`: Either `buy` or `sell`.
-- For **buy items**: `unitPrice`, `lineTotal`, `stock`.
-- For **sell items**: `originalPrice`, `buybackPercentage`, `unitCredit`, `lineCredit`.
+**Fields in Cart Item:**
+- `itemType`: "buy" | "sell"
+- `bookSource`: "book" (regular catalog) | "student-book" (exchange listing)
+- `book`: The book details (populated from Book or StudentBook model)
+- `quantity`: Number of units in cart
+- `unitPrice`: Price per unit (calculated from priceSnapshot)
+- `lineTotal`: quantity × unitPrice
 
 ---
 
-## 3.4 Update Buy Item Quantity
+### 6. Update Cart Item Quantity (Buy)
+**Endpoint:** `PUT /api/users/cart/:bookId`
 
-### Endpoint
+**Authentication:** Required (JWT Token)
+**Role:** student
 
-`PUT /api/users/cart/:bookId`
+**Description:** Update quantity of a book in buy cart.
 
-### Request Body
-
-```json
-{
-  "quantity": 3
-}
+**URL Parameters:**
+```
+bookId: <book_id> (MongoDB ObjectId)
 ```
 
-### Rules
-
-- Updates quantity for a **buy** item only.
-- `quantity` must be an integer greater than 0.
-- Cannot exceed available stock.
-
-### Response
-
-```json
-{
-  "success": true,
-  "message": "Cart item quantity updated",
-  "data": { ... }
-}
-```
-
----
-
-## 3.5 Update Sell Item Quantity
-
-### Endpoint
-
-`PUT /api/users/cart/sell/:bookId`
-
-### Request Body
-
+**Request Body:**
 ```json
 {
   "quantity": 2
 }
 ```
 
-### Rules
-
-- Updates quantity for a **sell** item only.
-- `quantity` must be an integer greater than 0.
-
-### Response
-
+**Success Response (200):**
 ```json
 {
   "success": true,
-  "message": "Sell item quantity updated",
-  "data": { ... }
-}
-```
-
----
-
-## 3.6 Remove One Buy Item From Cart
-
-### Endpoint
-
-`DELETE /api/users/cart/:bookId`
-
-### Behavior
-
-- Removes a specific book from the **buy** section of the cart.
-
-### Response
-
-```json
-{
-  "success": true,
-  "message": "Item removed from cart",
-  "data": { ... }
-}
-```
-
----
-
-## 3.7 Remove One Sell Item From Cart
-
-### Endpoint
-
-`DELETE /api/users/cart/sell/:bookId`
-
-### Behavior
-
-- Removes a specific book from the **sell** section of the cart.
-
-### Response
-
-```json
-{
-  "success": true,
-  "message": "Sell item removed from cart",
-  "data": { ... }
-}
-```
-
----
-
-## 3.8 Checkout (Finalize Order with Trade-In)
-
-### Endpoint
-
-`POST /api/users/cart/checkout`
-
-### Request Body
-
-```json
-{}
-```
-
-No body required. Checkout uses all current cart items.
-
-### What Happens
-
-1. **Validates** all items in cart (buy + sell).
-2. **Calculates** totals:
-   - `buySubtotal` = sum of all buy items.
-   - `sellCredit` = sum of all sell item trade-in credits.
-   - `payableAmount` = max(buySubtotal - sellCredit, 0).
-3. **Updates stock**:
-   - Buy items: Stock decremented by quantity.
-   - Sell items: Stock incremented by quantity.
-4. **Creates TradeOrder** with all transaction details.
-5. **Clears cart** after successful checkout.
-
-### Trade-In Calculation
-
-For each sell item:
-
-```
-creditValue = originalPrice × (buybackPercentage ÷ 100) × quantity
-```
-
-**Example:**
-
-- Old book original price: ₹400
-- Buyback percentage set by admin: 80%
-- Quantity: 2
-
-```
-Credit = 400 × 0.80 × 2 = ₹640
-```
-
-### Response
-
-```json
-{
-  "success": true,
-  "message": "Order placed successfully",
+  "message": "Cart item updated successfully",
   "data": {
-    "tradeOrderId": "TO-20260402-67f0...",
-    "studentId": "67f0...",
-    "buySubtotal": 998,
-    "sellCredit": 576,
-    "payableAmount": 422,
+    "_id": "507f1f77bcf86cd799439022",
+    "quantity": 2,
+    "subtotal": 798
+  }
+}
+```
+
+---
+
+### 7. Update Cart Item Quantity (Sell)
+**Endpoint:** `PUT /api/users/cart/sell/:bookId`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Update quantity of a book in sell cart.
+
+**URL Parameters:**
+```
+bookId: <book_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "quantity": 2
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Sell cart item updated successfully",
+  "data": {
+    "quantity": 2
+  }
+}
+```
+
+---
+
+### 8. Remove Item from Buy Cart
+**Endpoint:** `DELETE /api/users/cart/:bookId`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Remove a book from the shopping cart.
+
+**URL Parameters:**
+```
+bookId: <book_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Item removed from cart successfully",
+  "data": {
+    "totalAmount": 0,
+    "totalItems": 0
+  }
+}
+```
+
+---
+
+### 9. Remove Item from Sell Cart
+**Endpoint:** `DELETE /api/users/cart/sell/:bookId`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+
+**Description:** Remove a book from the sell cart. If the item is a StudentBook exchange listing, it will be permanently deleted from the StudentBook collection.
+**URL Parameters:**
+```
+bookId: <book_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Item removed from sell cart successfully"
+}
+```
+
+---
+
+### 10. Checkout Cart
+**Endpoint:** `POST /api/users/cart/checkout`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Proceed to checkout and create trade order from cart items. Processes both buy items and sell/trade-in items, including student exchange listings.
+
+**Key Features:**
+- **Mixed purchases**: Combine buying new books with trading in/exchanging books
+- **Automatic deduction**: Trade-in stock decreases; student-book quantity decreases after checkout
+- **Exchange settlement**: Exchange credit is stored on the order and reviewed by admin separately, but it does not reduce payable amount
+- **Address snapshot**: Selected address is saved in the order for shipping/reference
+- **Shipping charge**: Added to payable amount; stored in order record
+
+**Request Body:**
+```json
+{
+  "addressId": "507f1f77bcf86cd799439099",
+  "shippingCharge": 40,
+  "notes": "Please deliver carefully"
+}
+```
+
+**Or use inline address instead of addressId:**
+```json
+{
+  "shippingAddress": {
+    "fullName": "John Doe",
+    "phone": "9876543210",
+    "addressLine1": "123, Main Street",
+    "addressLine2": "Near Central Park",
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "country": "India",
+    "pincode": "400001"
+  },
+  "shippingCharge": 40,
+  "notes": "Please deliver carefully"
+}
+```
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Checkout completed successfully",
+  "data": {
+    "orderId": "TRD-2026-0001",
+    "tradeOrderId": "TRD-2026-0001",
+    "studentId": "507f1f77bcf86cd799439001",
+    "buySubtotal": 399,
+    "tradeInCredit": 0,
+    "exchangeCredit": 150,
+    "sellCredit": 150,
+    "payableAmount": 439,
+    "totalAmount": 439,
+    "shippingCharge": 40,
+    "addressId": "507f1f77bcf86cd799439099",
+    "shippingAddress": {
+      "fullName": "John Doe",
+      "phone": "9876543210",
+      "addressLine1": "123, Main Street",
+      "addressLine2": "Near Central Park",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "country": "India",
+      "pincode": "400001"
+    },
     "buyItems": [
       {
-        "bookId": "67f0...",
-        "title": "Physics Fundamentals",
-        "quantity": 2,
-        "unitPrice": 499,
-        "lineTotal": 998
+        "bookId": "507f1f77bcf86cd799439011",
+        "title": "Advanced Mathematics",
+        "quantity": 1,
+        "unitPrice": 399,
+        "lineTotal": 399,
+        "itemType": "buy"
       }
     ],
     "sellItems": [
       {
-        "bookId": "67f1...",
-        "title": "Chemistry Old Edition",
-        "quantity": 2,
-        "originalPrice": 400,
-        "buybackPercentage": 80,
-        "unitCredit": 320,
-        "lineCredit": 640
+        "bookId": "507f1f77bcf86cd799439012",
+        "title": "Data Structures",
+        "quantity": 1,
+        "unitPrice": 150,
+        "lineTotal": 150,
+        "itemType": "sell",
+        "bookSource": "student-book",
+        "creditType": "exchange",
+        "buybackPercentage": 0
       }
     ],
-    "status": "Pending",
-    "createdAt": "2026-04-02T10:30:00Z"
+    "exchangeStatus": "pending_review",
+    "createdAt": "2024-05-08T10:30:00Z"
   }
 }
 ```
 
+**Error Response - Empty Cart (400):**
+```json
+{
+  "success": false,
+  "message": "Cart is empty"
+}
+```
+
+**Error Response - No Buy Items (400):**
+```json
+{
+  "success": false,
+  "message": "Add at least one new book to buy before checkout"
+}
+```
+
+**Error Response - Student Book Not Found (404):**
+```json
+{
+  "success": false,
+  "message": "Exchange book not found: Data Structures"
+}
+```
+
+**Post-Checkout Behavior:**
+- **Buy items**: Reduces Book.stock by quantity
+- **Trade-in items**: Increase Book.stock by quantity and reduce the payable amount
+- **Exchange items**: Reduce StudentBook.quantity by quantity, keep exchange credit in the order, and mark it for admin review without reducing the payable amount
+- **Cart**: Cleared after successful checkout
+
 ---
 
-## 3.9 Clear Entire Cart
+### Addresses (Saved Addresses)
 
-### Endpoint
+Manage user-saved shipping addresses. These can be selected at checkout via `addressId`.
 
-`DELETE /api/users/cart`
+#### 1. Create Address
+**Endpoint:** `POST /api/users/addresses`
 
-### Behavior
+**Authentication:** Required (JWT Token)
+**Role:** student, user
 
-- Removes all items (both buy and sell) from the student's cart.
-- Does not clear cart if checkout is in progress.
+**Request Body:**
+```json
+{
+  "label": "Home",
+  "fullName": "John Doe",
+  "phone": "9876543210",
+  "addressLine1": "123, Main Street",
+  "addressLine2": "Near Central Park",
+  "city": "Mumbai",
+  "state": "Maharashtra",
+  "country": "India",
+  "pincode": "400001",
+  "isDefault": true
+}
+```
 
-### Response
-
+**Success Response (201):**
 ```json
 {
   "success": true,
-  "message": "Cart cleared",
+  "message": "Address created",
   "data": {
-    "studentId": "67f0...",
-    "totalItems": 0,
-    "totalBuyItems": 0,
-    "totalSellItems": 0,
-    "buySubtotal": 0,
-    "sellCredit": 0,
-    "payableAmount": 0,
-    "items": [],
-    "buyItems": [],
-    "sellItems": []
+    "_id": "507f1f77bcf86cd799439099",
+    "studentId": "507f1f77bcf86cd799439001",
+    "label": "Home",
+    "fullName": "John Doe",
+    "phone": "9876543210",
+    "addressLine1": "123, Main Street",
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "pincode": "400001",
+    "isDefault": true,
+    "createdAt": "2024-05-08T10:30:00Z"
+  }
+}
+```
+
+#### 2. Get My Addresses
+**Endpoint:** `GET /api/users/addresses`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439099",
+      "label": "Home",
+      "fullName": "John Doe",
+      "phone": "9876543210",
+      "addressLine1": "123, Main Street",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pincode": "400001",
+      "isDefault": true
+    }
+  ]
+}
+```
+
+#### 3. Get Address By ID
+**Endpoint:** `GET /api/users/addresses/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):** returns single address object (same shape as creation response)
+
+#### 4. Update Address
+**Endpoint:** `PUT /api/users/addresses/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Request Body:** same as create; `isDefault` will mark this address as default and unset others.
+
+#### 5. Delete Address
+**Endpoint:** `DELETE /api/users/addresses/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):** `{ "success": true, "message": "Address deleted" }`
+
+#### 6. Set Default Address
+**Endpoint:** `PATCH /api/users/addresses/:id/default`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Success Response (200):** returns updated address marked as default
+
+
+### 11. Clear Cart
+**Endpoint:** `DELETE /api/users/cart`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Empty the entire shopping cart.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Cart cleared successfully",
+  "data": {
+    "totalAmount": 0,
+    "totalItems": 0
   }
 }
 ```
 
 ---
 
-## Quick Curl Examples
+## Student Books (Sell/Trade) APIs
 
-### Add new book to buy:
+### 1. Create Student Book (List for Sale/Exchange)
+**Endpoint:** `POST /api/student-books`
 
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Create a new listing for a used book to sell or exchange. If `exchangeEnabled` is set to true, the book is automatically added to the student's sell cart for checkout.
+
+**Headers:**
+```
+Content-Type: multipart/form-data
+```
+
+**Request Body:**
+```json
+{
+  "title": "Advanced Mathematics",
+  "author": "John Smith",
+  "universityId": "507f1f77bcf86cd799439500",
+  "collegeId": "507f1f77bcf86cd799439501",
+  "branchId": "507f1f77bcf86cd799439502",
+  "semester": 5,
+  "isbn": "978-3-16-148410-0",
+  "edition": "2nd",
+  "estimatedEarningPrice": 180,
+  "quantity": 1,
+  "description": "Book in good condition, minimal markings",
+  "userBookStatus": "sell",
+  "exchangeEnabled": true,
+  "images": <file1>, <file2>, <file3>, <file4>
+}
+```
+
+**Request Body Fields:**
+- `title` (string, required): Book title
+- `author` (string, required): Book author
+- `universityId`, `collegeId`, `branchId`, `semester` (optional): Academic context for targeted listings
+- `isbn`, `edition`, `language` (optional): Book metadata
+- `estimatedEarningPrice` (number, optional): Expected price you'll earn from exchange
+- `quantity` (number, required): Number of copies available
+- `description` (string, optional): Book condition and notes
+- `userBookStatus` (string, optional): "sell" | "not_sell" | "exchange" (default: "sell")
+- `exchangeEnabled` (boolean, optional): If true, book is listed for exchange and auto-added to sell cart
+- `images` (files, optional): Up to 4 book cover images
+
+**Success Response (201) - Without Exchange:**
+```json
+{
+  "success": true,
+  "message": "Student book created successfully",
+  "data": {
+    "book": {
+      "_id": "507f1f77bcf86cd799439041",
+      "userId": "507f1f77bcf86cd799439001",
+      "title": "Advanced Mathematics",
+      "author": "John Smith",
+      "universityId": "507f1f77bcf86cd799439500",
+      "collegeId": "507f1f77bcf86cd799439501",
+      "branchId": "507f1f77bcf86cd799439502",
+      "semester": 5,
+      "isbn": "978-3-16-148410-0",
+      "edition": "2nd",
+      "estimatedEarningPrice": 180,
+      "quantity": 1,
+      "description": "Book in good condition, minimal markings",
+      "userBookStatus": "sell",
+      "exchangeEnabled": false,
+      "images": ["image_url_1", "image_url_2"],
+      "adminStatus": "pending",
+      "saleStatus": "available",
+      "createdAt": "2024-05-08T10:30:00Z"
+    }
+  }
+}
+```
+
+**Success Response (201) - With Exchange (Auto-Added to Cart):**
+```json
+{
+  "success": true,
+  "message": "Student book created and added to sell cart successfully",
+  "data": {
+    "book": {
+      "_id": "507f1f77bcf86cd799439041",
+      "userId": "507f1f77bcf86cd799439001",
+      "title": "Advanced Mathematics",
+      "author": "John Smith",
+      "universityId": "507f1f77bcf86cd799439500",
+      "collegeId": "507f1f77bcf86cd799439501",
+      "branchId": "507f1f77bcf86cd799439502",
+      "semester": 5,
+      "estimatedEarningPrice": 180,
+      "quantity": 1,
+      "description": "Book in good condition, minimal markings",
+      "userBookStatus": "sell",
+      "exchangeEnabled": true,
+      "images": ["image_url_1", "image_url_2"],
+      "adminStatus": "pending",
+      "saleStatus": "available",
+      "createdAt": "2024-05-08T10:30:00Z"
+    },
+    "cartUpdate": {
+      "message": "Exchange book automatically added to sell cart",
+      "quantity": 1,
+      "cartId": "507f1f77bcf86cd799439050"
+    }
+  }
+}
+```
+
+**Auto-Cart Feature:**
+When `exchangeEnabled: true`:
+- Book is automatically added to sell cart with all available quantity
+- Price snapshot uses `estimatedEarningPrice`
+- Next step: proceed to `/api/users/cart/checkout` to complete the exchange
+- No manual cart add needed
+
+**Error Response - Invalid Data (400):**
+```json
+{
+  "success": false,
+  "message": "Validation error message"
+}
+```
+
+---
+
+### 1A. Create Student Book Bundle (Bulk Sell/Exchange)
+**Endpoint:** `POST /api/student-books/bundle`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Create multiple student book listings in one request (bundle flow). This is useful when a student wants to list a complete set/semester bundle instead of creating books one by one.
+
+**Headers:**
+```
+Content-Type: multipart/form-data
+```
+
+**Request Body:**
+- `books`: JSON array (as string in multipart)
+- `images`: multiple files (shared pool for all books)
+- `bundleTitle`: optional string to name the bundle
+
+Each book item must include `imageIndexes` that points to the uploaded `images` array indexes.
+
+**Example books JSON field:**
+```json
+[
+  {
+    "title": "Data Structures",
+    "author": "Mark Allen",
+    "quantity": 1,
+    "estimatedEarningPrice": 150,
+    "exchangeEnabled": true,
+    "universityId": "507f1f77bcf86cd799439500",
+    "collegeId": "507f1f77bcf86cd799439501",
+    "branchId": "507f1f77bcf86cd799439502",
+    "semester": 3,
+    "imageIndexes": [0, 1]
+  },
+  {
+    "title": "Operating Systems",
+    "author": "Galvin",
+    "quantity": 2,
+    "estimatedEarningPrice": 200,
+    "exchangeEnabled": false,
+    "imageIndexes": [2]
+  }
+]
+```
+
+**Bundle Rules:**
+- `books` must be a non-empty array
+- Each book requires: `title`, `author`, `quantity`, `imageIndexes`
+- `imageIndexes` must reference valid uploaded image positions
+- Max 4 images per book
+- If `exchangeEnabled=true`, that book is auto-added to sell cart
+- Books are still stored individually in StudentBook collection (same as single-book flow)
+- Created bundle stores all created book IDs in one array for grouped retrieval
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Student book bundle created successfully",
+  "data": {
+    "bundleId": "507f1f77bcf86cd799439070",
+    "bundleTitle": "Semester 3 Bundle",
+    "bookIds": [
+      "507f1f77bcf86cd799439061",
+      "507f1f77bcf86cd799439062"
+    ],
+    "totalCreated": 2,
+    "summary": {
+      "totalBooks": 2,
+      "totalQuantity": 3,
+      "totalOriginalPrice": 650,
+      "totalEstimatedEarningPrice": 350,
+      "exchangeEnabledBooks": 1,
+      "averageEstimatedEarningPrice": 116.67
+    },
+    "books": [
+      {
+        "_id": "507f1f77bcf86cd799439061",
+        "userId": "507f1f77bcf86cd799439001",
+        "title": "Data Structures",
+        "author": "Mark Allen",
+        "universityId": "507f1f77bcf86cd799439500",
+        "collegeId": "507f1f77bcf86cd799439501",
+        "branchId": "507f1f77bcf86cd799439502",
+        "semester": 3,
+        "publisherName": "Pearson",
+        "isbn": "978-0-201-61622-4",
+        "bookType": "Old Book",
+        "language": "English",
+        "edition": "2nd Edition",
+        "originalPrice": 450,
+        "estimatedEarningPrice": 150,
+        "quantity": 1,
+        "description": "Comprehensive guide to data structures",
+        "images": [
+          "https://ik.imagekit.io/.../studentBooks/data-structures-1.jpg",
+          "https://ik.imagekit.io/.../studentBooks/data-structures-2.jpg"
+        ],
+        "academicDistribution": [
+          {
+            "branchId": "507f1f77bcf86cd799439502",
+            "branchName": "Computer Science",
+            "semesters": [3, 4]
+          }
+        ],
+        "userBookStatus": "Good",
+        "exchangeEnabled": true,
+        "adminStatus": "pending",
+        "adminPricePercentage": null,
+        "adminSuggestedPrice": null,
+        "adminDescription": "",
+        "rejectionReason": "",
+        "saleStatus": "available",
+        "totalPrice": 150,
+        "createdAt": "2024-01-20T10:30:00Z",
+        "updatedAt": "2024-01-20T10:30:00Z"
+      },
+      {
+        "_id": "507f1f77bcf86cd799439062",
+        "userId": "507f1f77bcf86cd799439001",
+        "title": "Operating Systems",
+        "author": "Galvin",
+        "universityId": "507f1f77bcf86cd799439500",
+        "collegeId": "507f1f77bcf86cd799439501",
+        "branchId": "507f1f77bcf86cd799439502",
+        "semester": 3,
+        "publisherName": "Wiley",
+        "isbn": "978-0-470-12872-5",
+        "bookType": "Old Book",
+        "language": "English",
+        "edition": "9th Edition",
+        "originalPrice": 200,
+        "estimatedEarningPrice": 200,
+        "quantity": 2,
+        "description": "Fundamentals of operating systems concepts",
+        "images": [
+          "https://ik.imagekit.io/.../studentBooks/os-1.jpg"
+        ],
+        "academicDistribution": [
+          {
+            "branchId": "507f1f77bcf86cd799439502",
+            "branchName": "Computer Science",
+            "semesters": [4, 5]
+          }
+        ],
+        "userBookStatus": "Good",
+        "exchangeEnabled": false,
+        "adminStatus": "pending",
+        "adminPricePercentage": null,
+        "adminSuggestedPrice": null,
+        "adminDescription": "",
+        "rejectionReason": "",
+        "saleStatus": "available",
+        "totalPrice": 400,
+        "createdAt": "2024-01-20T10:30:00Z",
+        "updatedAt": "2024-01-20T10:30:00Z"
+      }
+    ],
+    "cartUpdate": {
+      "message": "Exchange-enabled books automatically added to sell cart",
+      "addedItems": 1,
+      "cartId": "507f1f77bcf86cd799439050"
+    }
+  }
+}
+```
+
+**Error Response - Invalid Bundle Payload (400):**
+```json
+{
+  "success": false,
+  "message": "imageIndexes is required for books[0]"
+}
+```
+
+---
+
+### 2. Get My Student Books
+**Endpoint:** `GET /api/student-books/my-books`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Retrieve all books listed by the current student.
+
+If books were created via bundle flow, those books are removed from the flat `data` list and returned only inside `bundleList`, where each bundle shows all books in one grouped list.
+
+**Query Parameters:**
+```
+page: <number> (optional)
+limit: <number> (optional)
+status: <string> (optional, values: Active, Sold, Pending)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439041",
+      "userId": "507f1f77bcf86cd799439001",
+      "title": "Advanced Mathematics",
+      "author": "John Smith",
+      "universityId": "507f1f77bcf86cd799439500",
+      "collegeId": "507f1f77bcf86cd799439501",
+      "branchId": "507f1f77bcf86cd799439502",
+      "semester": 5,
+      "publisherName": "Oxford University Press",
+      "isbn": "978-0-19-875123-4",
+      "bookType": "Old Book",
+      "language": "English",
+      "edition": "2nd Edition",
+      "originalPrice": 450,
+      "estimatedEarningPrice": 180,
+      "quantity": 1,
+      "description": "Comprehensive mathematics guide",
+      "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"],
+      "userBookStatus": "sell",
+      "exchangeEnabled": false,
+      "adminStatus": "pending",
+      "adminPricePercentage": null,
+      "adminSuggestedPrice": null,
+      "adminDescription": "",
+      "rejectionReason": "",
+      "saleStatus": "available",
+      "academicDistribution": [
+        {
+          "branchId": "507f1f77bcf86cd799439502",
+          "branchName": "Computer Science",
+          "semesters": [5]
+        }
+      ],
+      "createdAt": "2024-05-08T10:30:00Z",
+      "updatedAt": "2024-05-08T10:30:00Z"
+    }
+  ],
+  "bundleList": [
+    {
+      "_id": "507f1f77bcf86cd799439070",
+      "title": "Semester 3 Bundle",
+      "totalBooks": 2,
+      "bookIds": [
+        "507f1f77bcf86cd799439061",
+        "507f1f77bcf86cd799439062"
+      ],
+      "books": [
+        {
+          "_id": "507f1f77bcf86cd799439061",
+          "userId": "507f1f77bcf86cd799439001",
+          "title": "Data Structures",
+          "author": "Mark Allen",
+          "universityId": "507f1f77bcf86cd799439500",
+          "collegeId": "507f1f77bcf86cd799439501",
+          "branchId": "507f1f77bcf86cd799439502",
+          "semester": 3,
+          "publisherName": "Pearson",
+          "isbn": "978-0-201-61622-4",
+          "bookType": "Old Book",
+          "language": "English",
+          "edition": "2nd Edition",
+          "originalPrice": 450,
+          "estimatedEarningPrice": 150,
+          "quantity": 1,
+          "description": "Comprehensive guide to data structures",
+          "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"],
+          "userBookStatus": "sell",
+          "exchangeEnabled": true,
+          "adminStatus": "pending",
+          "saleStatus": "available",
+          "createdAt": "2024-05-08T10:30:00Z",
+          "updatedAt": "2024-05-08T10:30:00Z"
+        },
+        {
+          "_id": "507f1f77bcf86cd799439062",
+          "userId": "507f1f77bcf86cd799439001",
+          "title": "Operating Systems",
+          "author": "Galvin",
+          "universityId": "507f1f77bcf86cd799439500",
+          "collegeId": "507f1f77bcf86cd799439501",
+          "branchId": "507f1f77bcf86cd799439502",
+          "semester": 3,
+          "publisherName": "Wiley",
+          "isbn": "978-0-470-12872-5",
+          "bookType": "Old Book",
+          "language": "English",
+          "edition": "9th Edition",
+          "originalPrice": 200,
+          "estimatedEarningPrice": 200,
+          "quantity": 2,
+          "description": "Fundamentals of operating systems concepts",
+          "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"],
+          "userBookStatus": "sell",
+          "exchangeEnabled": false,
+          "adminStatus": "pending",
+          "saleStatus": "available",
+          "createdAt": "2024-05-08T10:30:00Z",
+          "updatedAt": "2024-05-08T10:30:00Z"
+        }
+      ],
+      "createdAt": "2024-05-08T10:30:00Z",
+      "updatedAt": "2024-05-08T10:30:00Z"
+    }
+  ],
+  "pagination": {
+    "total": 1,
+    "page": 1,
+    "limit": 10,
+    "totalPages": 1
+  },
+  "meta": {
+    "totalBooks": 1,
+    "totalBundles": 1,
+    "pendingBooks": 1,
+    "acceptedBooks": 0,
+    "rejectedBooks": 0
+  }
+}
+```
+
+---
+
+### 2A. Get All Student Book Bundles
+**Endpoint:** `GET /api/student-books/bundles`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Fetch all bundle records created by the student. Each bundle includes all books inside it plus pricing summary fields.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book bundles fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439070",
+      "title": "Semester 3 Bundle",
+      "bookIds": ["507f1f77bcf86cd799439061", "507f1f77bcf86cd799439062"],
+      "books": [
+        {
+          "_id": "507f1f77bcf86cd799439061",
+          "title": "Data Structures",
+          "author": "Mark Allen",
+          "quantity": 1,
+          "estimatedEarningPrice": 150,
+          "totalPrice": 150,
+          "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+        }
+      ],
+      "summary": {
+        "totalBooks": 2,
+        "totalQuantity": 3,
+        "totalOriginalPrice": 1400,
+        "totalEstimatedEarningPrice": 350,
+        "exchangeEnabledBooks": 1,
+        "averageEstimatedEarningPrice": 116.67
+      },
+      "createdAt": "2024-05-08T10:30:00Z"
+    }
+  ],
+  "meta": {
+    "totalBundles": 1,
+    "totalBooks": 2,
+    "totalQuantity": 3,
+    "totalEstimatedEarningPrice": 350
+  }
+}
+```
+
+---
+
+### 2B. Get Student Book Bundle By ID
+**Endpoint:** `GET /api/student-books/bundles/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Fetch a single bundle with all books and calculated summary fields.
+
+**URL Parameters:**
+```
+id: <bundle_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book bundle fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439070",
+    "title": "Semester 3 Bundle",
+    "bookIds": ["507f1f77bcf86cd799439061", "507f1f77bcf86cd799439062"],
+    "books": [
+      {
+        "_id": "507f1f77bcf86cd799439061",
+        "title": "Data Structures",
+        "author": "Mark Allen",
+        "quantity": 1,
+        "estimatedEarningPrice": 150,
+        "totalPrice": 150,
+        "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+      },
+      {
+        "_id": "507f1f77bcf86cd799439062",
+        "title": "Operating Systems",
+        "author": "Galvin",
+        "quantity": 2,
+        "estimatedEarningPrice": 200,
+        "totalPrice": 400,
+        "images": ["https://ik.imagekit.io/.../studentBooks/img2.jpg"]
+      }
+    ],
+    "summary": {
+      "totalBooks": 2,
+      "totalQuantity": 3,
+      "totalOriginalPrice": 1400,
+      "totalEstimatedEarningPrice": 350,
+      "exchangeEnabledBooks": 1,
+      "averageEstimatedEarningPrice": 116.67
+    }
+  }
+}
+```
+
+---
+
+### 2C. Change Student Book Bundle Status
+**Endpoint:** `PATCH /api/student-books/bundles/:id/status`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Change bundle listing status for the logged-in student.
+
+**URL Parameters:**
+```
+id: <bundle_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "userBookStatus": "sell"
+}
+```
+
+**Valid Status Values:**
+- `sell`
+- `not_sell`
+- `exchange`
+
+**Rule:**
+- Bundle status can be changed only when `adminStatus` is `pending`.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book bundle status updated successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439070",
+    "title": "Semester 3 Bundle",
+    "userBookStatus": "sell",
+    "adminStatus": "pending",
+    "adminPricePercentage": null,
+    "adminSuggestedPrice": null,
+    "adminDescription": "",
+    "rejectionReason": "",
+    "bookIds": ["507f1f77bcf86cd799439061", "507f1f77bcf86cd799439062"],
+    "books": [],
+    "summary": {
+      "totalBooks": 2,
+      "totalQuantity": 3,
+      "totalOriginalPrice": 1400,
+      "totalEstimatedEarningPrice": 350,
+      "exchangeEnabledBooks": 1,
+      "averageEstimatedEarningPrice": 116.67
+    }
+  }
+}
+```
+
+---
+
+### 3. Get My Student Book By ID
+**Endpoint:** `GET /api/student-books/my-books/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Retrieve details of a specific student book listing.
+
+**URL Parameters:**
+```
+id: <student_book_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439041",
+    "studentId": "507f1f77bcf86cd799439001",
+    "title": "Advanced Mathematics",
+    "author": "John Smith",
+    "universityId": "507f1f77bcf86cd799439500",
+    "collegeId": "507f1f77bcf86cd799439501",
+    "branchId": "507f1f77bcf86cd799439502",
+    "semester": 5,
+    "isbn": "978-3-16-148410-0",
+    "edition": "2nd",
+    "condition": "Good",
+    "askingPrice": 250,
+    "estimatedEarningPrice": 180,
+    "quantity": 1,
+    "description": "Book in good condition, minimal markings",
+    "userBookStatus": "sell",
+    "exchangeEnabled": false,
+    "images": ["image_url_1", "image_url_2"],
+    "status": "Active",
+    "views": 45,
+    "createdAt": "2024-05-08T10:30:00Z"
+  }
+}
+```
+
+---
+
+### 4. Update My Student Book
+**Endpoint:** `PUT /api/student-books/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Update details of a student book listing.
+
+**Headers:**
+```
+Content-Type: multipart/form-data
+```
+
+**URL Parameters:**
+```
+id: <student_book_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "title": "Advanced Mathematics",
+  "author": "John Smith",
+  "edition": "2nd",
+  "condition": "Like New",
+  "askingPrice": 280,
+  "description": "Updated description",
+  "images": <file1>, <file2>
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book updated successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439041",
+    "title": "Advanced Mathematics",
+    "condition": "Like New",
+    "askingPrice": 280,
+    "description": "Updated description",
+    "updatedAt": "2024-05-08T11:00:00Z"
+  }
+}
+```
+
+---
+
+### 5. Change Student Book Status
+**Endpoint:** `PATCH /api/student-books/:id/status`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Change the status of a student book listing (Active, Sold, Pending).
+
+**URL Parameters:**
+```
+id: <student_book_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "status": "sell"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Book status changed successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439041",
+    "status": "Sold",
+    "updatedAt": "2024-05-08T11:30:00Z"
+  }
+}
+```
+
+**Valid Status Values:**
+- `Active` - Book is available for sale
+- `Sold` - Book has been sold
+- `Pending` - Sale is pending
+
+---
+
+### 6. Delete My Student Book
+**Endpoint:** `DELETE /api/student-books/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Delete a student book listing.
+
+**URL Parameters:**
+```
+id: <student_book_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book deleted successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439041"
+  }
+}
+```
+
+---
+
+### 7. Admin Student Book Bundle Review APIs
+
+These endpoints are for admin moderation of student-created bundles.
+
+#### 7A. Get All Student Book Bundles (Admin)
+**Endpoint:** `GET /api/admin-student-books/bundles`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Query Parameters:**
+```
+search: <string> (optional)
+adminStatus: <string> (optional, pending | accepted | rejected)
+userBookStatus: <string> (optional, sell | not_sell | exchange)
+page: <number> (optional)
+limit: <number> (optional)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439070",
+      "userId": "507f1f77bcf86cd799439001",
+      "userName": "John Doe",
+      "title": "Semester 3 Bundle",
+      "userBookStatus": "sell",
+      "adminStatus": "pending",
+      "books": [],
+      "summary": {
+        "totalBooks": 2,
+        "totalQuantity": 3
+      }
+    }
+  ],
+  "pagination": {
+    "total": 1,
+    "page": 1,
+    "limit": 10,
+    "totalPages": 1
+  },
+  "meta": {
+    "totalBundles": 1,
+    "pendingBundles": 1,
+    "acceptedBundles": 0,
+    "rejectedBundles": 0
+  }
+}
+```
+
+#### 7B. Get Student Book Bundle By ID (Admin)
+**Endpoint:** `GET /api/admin-student-books/bundles/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Fetch one bundle with full nested book details and bundle review fields.
+
+#### 7C. Review Student Book Bundle (Admin)
+**Endpoint:** `PATCH /api/admin-student-books/bundles/:id/review`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Request Body:**
+```json
+{
+  "adminStatus": "accepted",
+  "adminPricePercentage": 60,
+  "adminSuggestedPrice": 1200,
+  "adminDescription": "Bundle accepted",
+  "rejectionReason": ""
+}
+```
+
+**Rules:**
+- `adminStatus` must be `accepted` or `rejected`
+- `rejectionReason` is required when rejected
+- On rejected, `adminPricePercentage` and `adminSuggestedPrice` are reset to `null`
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Student book bundle accepted successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439070",
+    "adminStatus": "accepted",
+    "adminPricePercentage": 60,
+    "adminSuggestedPrice": 1200,
+    "adminDescription": "Bundle accepted",
+    "rejectionReason": ""
+  }
+}
+```
+
+---
+
+### 7D. Common Student Book Inventory (Admin)
+**Endpoint:** `GET /api/admin-student-books/items`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Query Parameters:**
+```
+itemType: <string> (optional, values: book | bundle | all, default: all)
+search: <string> (optional)
+adminStatus: <string> (optional)
+userBookStatus: <string> (optional)
+saleStatus: <string> (optional, applies to books)
+page: <number> (optional)
+limit: <number> (optional)
+```
+
+**Behavior:**
+- `itemType=book` returns only standalone student books.
+- Books that already belong to a bundle are excluded from the standalone book list.
+- `itemType=bundle` returns only bundle records.
+- `itemType=all` returns a combined list of standalone books and bundles, sorted by `createdAt`.
+
+### 7E. Common Review Endpoint (Admin)
+**Endpoint:** `PATCH /api/admin-student-books/items/:itemType/:id/review`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Path Parameters:**
+```
+itemType: book | bundle
+id: <student_book_id | bundle_id> (MongoDB ObjectId)
+```
+
+**Behavior:**
+- `itemType=book` uses the single-book review rules.
+- `itemType=bundle` uses the bundle review rules.
+- The request body is the same as the matching review endpoint.
+
+  ### 7F. Admin Trade Order Management
+  **Endpoint:** `GET /api/admin/orders`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** admin
+
+  **Query Parameters:**
+  ```
+  studentId: <student_id> (optional)
+  status: <string> (optional, Pending | Completed | Cancelled)
+  exchangeStatus: <string> (optional, not_required | pending_review | approved | rejected | paid)
+  hasExchange: <boolean> (optional, true to show only orders with exchange credit)
+  search: <string> (optional, matches tradeOrderId)
+  page: <number> (optional)
+  limit: <number> (optional)
+  ```
+
+  **Behavior:**
+  - `studentId` filters orders for one student.
+  - `exchangeStatus` filters exchange settlement state.
+  - `hasExchange=true` returns only orders that include student-book exchange credit.
+  - Pagination is applied with `page` and `limit`.
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "_id": "507f1f77bcf86cd799439051",
+        "tradeOrderId": "TRD-2026-0001",
+        "studentId": "507f1f77bcf86cd799439001",
+        "studentName": "John Doe",
+        "buySubtotal": 399,
+        "tradeInCredit": 100,
+        "exchangeCredit": 150,
+        "sellCredit": 250,
+        "exchangeStatus": "pending_review",
+        "payableAmount": 339,
+        "shippingCharge": 40,
+        "status": "Completed"
+      }
+    ],
+    "pagination": {
+      "total": 1,
+      "page": 1,
+      "limit": 10,
+      "totalPages": 1
+    }
+  }
+  ```
+
+  **Endpoint:** `GET /api/admin/orders/:id`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** admin
+
+  **Endpoint:** `PATCH /api/admin/orders/:id/exchange-status`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** admin
+
+  **Request Body:**
+  ```json
+  {
+    "exchangeStatus": "approved",
+    "exchangeReviewNote": "Approved for manual bank transfer",
+    "exchangeApprovedAmount": 150,
+    "exchangePaymentReference": "BANK-REF-001"
+  }
+  ```
+
+  **Rules:**
+  - `exchangeStatus` must be `approved`, `rejected`, or `paid`
+  - `approved` keeps the exchange amount pending for manual settlement
+  - `paid` marks the exchange amount as transferred
+  - `rejected` clears the payout fields
+
+---
+
+## Purchase APIs
+
+### 1. Create Purchase
+**Endpoint:** `POST /api/purchases`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user, admin
+
+**Description:** Create a new purchase order.
+
+**Request Body:**
+```json
+{
+  "items": [
+    {
+      "bookId": "507f1f77bcf86cd799439011",
+      "quantity": 1,
+      "price": 399
+    }
+  ],
+  "totalAmount": 399,
+  "shippingAddress": "123, Main Street, Mumbai 400001",
+  "paymentMethod": "Card",
+  "paymentId": "pay_1234567890"
+}
+```
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Purchase created successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439051",
+    "studentId": "507f1f77bcf86cd799439001",
+    "items": [
+      {
+        "bookId": "507f1f77bcf86cd799439011",
+        "quantity": 1,
+        "price": 399
+      }
+    ],
+    "totalAmount": 399,
+    "shippingAddress": "123, Main Street, Mumbai 400001",
+    "paymentMethod": "Card",
+    "status": "Confirmed",
+    "createdAt": "2024-05-08T12:00:00Z"
+  }
+}
+```
+
+---
+
+### 2. Update Purchase
+**Endpoint:** `PUT /api/purchases/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user, admin
+
+**Description:** Update an existing purchase order.
+
+**URL Parameters:**
+```
+id: <purchase_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "status": "Shipped",
+  "trackingNumber": "TRK123456789"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Purchase updated successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439051",
+    "status": "Shipped",
+    "trackingNumber": "TRK123456789",
+    "updatedAt": "2024-05-08T13:00:00Z"
+  }
+}
+```
+
+---
+
+### 3. Get Purchases
+**Endpoint:** `GET /api/purchases`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user, admin
+
+**Description:** Retrieve all purchases (filtered by current user if student/user).
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+status: <string> (optional, values: Pending, Confirmed, Shipped, Delivered, Cancelled)
+sortBy: <string> (optional, values: createdAt, totalAmount, status)
+sortOrder: <string> (optional, values: asc, desc)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Purchases fetched successfully",
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439051",
+      "studentId": "507f1f77bcf86cd799439001",
+      "totalAmount": 399,
+      "status": "Shipped",
+      "createdAt": "2024-05-08T12:00:00Z",
+      "updatedAt": "2024-05-08T13:00:00Z"
+    }
+  ],
+  "pagination": {
+    "currentPage": 1,
+    "totalPages": 1,
+    "totalRecords": 1
+  }
+}
+```
+
+---
+
+### 4. Get Purchase By ID
+**Endpoint:** `GET /api/purchases/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user, admin
+
+**Description:** Retrieve details of a specific purchase order.
+
+**URL Parameters:**
+```
+id: <purchase_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Purchase fetched successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439051",
+    "studentId": "507f1f77bcf86cd799439001",
+    "items": [
+      {
+        "bookId": {
+          "_id": "507f1f77bcf86cd799439011",
+          "title": "Advanced Mathematics",
+          "author": "John Smith"
+        },
+        "quantity": 1,
+        "price": 399
+      }
+    ],
+    "totalAmount": 399,
+    "shippingAddress": "123, Main Street, Mumbai 400001",
+    "paymentMethod": "Card",
+    "status": "Shipped",
+    "trackingNumber": "TRK123456789",
+    "createdAt": "2024-05-08T12:00:00Z"
+  }
+}
+```
+
+---
+
+### 5. Delete Purchase
+**Endpoint:** `DELETE /api/purchases/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user, admin
+
+**Description:** Delete/Cancel a purchase order.
+
+**URL Parameters:**
+```
+id: <purchase_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Purchase deleted successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439051"
+  }
+}
+```
+
+---
+
+## Error Responses
+
+All error responses follow this format:
+
+```json
+{
+  "success": false,
+  "message": "Error description"
+}
+```
+
+### Common Error Codes
+
+| HTTP Code | Error Type | Description |
+|-----------|-----------|-------------|
+| 400 | Bad Request | Invalid request parameters or validation failed |
+| 401 | Unauthorized | Missing or invalid authentication token |
+| 403 | Forbidden | User doesn't have permission for this action |
+| 404 | Not Found | Resource not found |
+| 409 | Conflict | Resource already exists (e.g., email/phone already registered) |
+| 500 | Internal Server Error | Server error occurred |
+
+### Example Error Responses
+
+**Invalid Email (400):**
+```json
+{
+  "success": false,
+  "message": "Invalid email address"
+}
+```
+
+**Missing Token (401):**
+```json
+{
+  "success": false,
+  "message": "No token provided, please authenticate"
+}
+```
+
+**User Not Found (404):**
+```json
+{
+  "success": false,
+  "message": "Student not found"
+}
+```
+
+**Email Already Exists (409):**
+```json
+{
+  "success": false,
+  "message": "Email already exists"
+}
+```
+
+---
+
+## API Base URL
+
+```
+http://localhost:PORT/api
+```
+
+Replace `PORT` with your server's port number (default: 5000)
+
+---
+
+## Common Request Examples
+
+### Example 1: Complete Student Registration Flow
+
+**Step 1:** Send Registration OTP
 ```bash
-curl -X POST "http://localhost:5000/api/users/cart" \
-  -H "Authorization: Bearer <student_access_token>" \
+curl -X POST http://localhost:5000/api/students/send-register-otp \
   -H "Content-Type: application/json" \
-  -d '{"bookId":"67f01c2a88f7c7f2f6a1abcd","quantity":1}'
+  -d '{
+    "fullName": "John Doe",
+    "email": "john@example.com",
+    "phone": "9876543210",
+    "dateOfBirth": "2002-01-15",
+    "gender": "Male",
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "country": "India",
+    "pincode": "400001",
+    "permanentAddress": "123, Main Street, Mumbai"
+  }'
 ```
 
-### Add old book to sell (trade-in):
-
+**Step 2:** Verify OTP
 ```bash
-curl -X POST "http://localhost:5000/api/users/cart/sell" \
-  -H "Authorization: Bearer <student_access_token>" \
+curl -X POST http://localhost:5000/api/students/verify-register-otp \
   -H "Content-Type: application/json" \
-  -d '{"bookId":"67f01c2a88f7c7f2f6a1abcd","quantity":1}'
+  -d '{
+    "phone": "9876543210",
+    "otp": "123456"
+  }'
 ```
 
-### Get full cart:
-
+**Step 3:** Add Academic Details (After Login)
 ```bash
-curl "http://localhost:5000/api/users/cart" \
-  -H "Authorization: Bearer <student_access_token>"
-```
-
-### Update buy item quantity:
-
-```bash
-curl -X PUT "http://localhost:5000/api/users/cart/67f01c2a88f7c7f2f6a1abcd" \
-  -H "Authorization: Bearer <student_access_token>" \
+curl -X PUT http://localhost:5000/api/students/academic-details \
   -H "Content-Type: application/json" \
-  -d '{"quantity":3}'
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "universityId": "507f1f77bcf86cd799439011",
+    "collegeId": "507f1f77bcf86cd799439012",
+    "departmentId": "507f1f77bcf86cd799439013",
+    "branchId": "507f1f77bcf86cd799439014",
+    "enrollmentDate": "2020-07-20",
+    "currentSemester": 5
+  }'
 ```
 
-### Update sell item quantity:
+### Example 2: Shopping Flow
 
+**Step 1:** Get Books
 ```bash
-curl -X PUT "http://localhost:5000/api/users/cart/sell/67f01c2a88f7c7f2f6a1abcd" \
-  -H "Authorization: Bearer <student_access_token>" \
-  -H "Content-Type: application/json" \
-  -d '{"quantity":2}'
-```
-
-### Remove buy item:
-
-```bash
-curl -X DELETE "http://localhost:5000/api/users/cart/67f01c2a88f7c7f2f6a1abcd" \
-  -H "Authorization: Bearer <student_access_token>"
-```
-
-### Remove sell item:
-
-```bash
-curl -X DELETE "http://localhost:5000/api/users/cart/sell/67f01c2a88f7c7f2f6a1abcd" \
-  -H "Authorization: Bearer <student_access_token>"
-```
-
-### Checkout order:
-
-```bash
-curl -X POST "http://localhost:5000/api/users/cart/checkout" \
-  -H "Authorization: Bearer <student_access_token>" \
+curl -X GET http://localhost:5000/api/users/books \
   -H "Content-Type: application/json"
 ```
 
-### Clear entire cart:
-
+**Step 2:** Add to Cart
 ```bash
-curl -X DELETE "http://localhost:5000/api/users/cart" \
-  -H "Authorization: Bearer <student_access_token>"
+curl -X POST http://localhost:5000/api/users/cart \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "bookId": "507f1f77bcf86cd799439011",
+    "quantity": 1
+  }'
 ```
+
+**Step 3:** Checkout
+```bash
+curl -X POST http://localhost:5000/api/users/cart/checkout \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "shippingAddress": "123, Main Street, Mumbai 400001",
+    "paymentMethod": "Card"
+  }'
+```
+
+---
+
+## Notes
+
+- All timestamps are in ISO 8601 format (UTC)
+- Image uploads support: JPG, PNG, WEBP (max 5MB per image)
+- Phone numbers must be 10 digits (Indian format)
+- Email addresses are case-insensitive
+- OTP expires after 10 minutes
+- JWT tokens expire after 24 hours
+- Soft delete is implemented (data is marked as deleted, not removed from database)
+
+---
+
+## Support
+
+For API issues or questions, please contact the development team or create an issue in the project repository.
+
+---
+
+**Last Updated:** May 8, 2024
+**API Version:** 1.0

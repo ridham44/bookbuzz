@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const StudentBook = require('../models/studentBook.model');
+const StudentBookBundle = require('../models/studentBookBundle.model');
 const status = require('../utils/statusCodes');
 const { getImagekitUrl } = require('../utils/imageUrl');
 
@@ -16,37 +17,232 @@ const formatStudentBookList = (book) => {
         images: Array.isArray(book.images) ? book.images.map((img) => getImagekitUrl(img)) : [],
         userBookStatus: book.userBookStatus,
         adminStatus: book.adminStatus,
+        originalPrice: Number(book.originalPrice || 0),
+        estimatedEarningPrice: Number(book.estimatedEarningPrice || 0),
     };
+};
+
+const formatRelation = (relation) => {
+    if (!relation) {
+        return null;
+    }
+
+    return {
+        _id: relation._id || relation.id || relation,
+        name: relation.name || '',
+    };
+};
+
+const formatBundleBook = (book) => {
+    const bookObject = book.toObject ? book.toObject() : book;
+    const university = bookObject.university || formatRelation(bookObject.universityId);
+    const college = bookObject.college || formatRelation(bookObject.collegeId);
+    const branchSource = bookObject.branch || bookObject.branchId;
+    const departmentSource = branchSource?.department || branchSource?.departmentId;
+
+    return {
+        ...bookObject,
+        images: Array.isArray(bookObject.images) ? bookObject.images.map((img) => getImagekitUrl(img)) : [],
+        university,
+        college,
+        branch: branchSource
+            ? {
+                _id: branchSource._id || branchSource.id || branchSource,
+                name: branchSource.name || '',
+                department: departmentSource
+                    ? {
+                        _id: departmentSource._id || departmentSource.id || departmentSource,
+                        name: departmentSource.name || '',
+                    }
+                    : null,
+            }
+            : null,
+        totalPrice: Number(bookObject.estimatedEarningPrice || 0) * Number(bookObject.quantity || 0),
+    };
+};
+
+const calculateBundleSummary = (books = []) => {
+    const totalQuantity = books.reduce((sum, book) => sum + Number(book.quantity || 0), 0);
+    const totalOriginalPrice = books.reduce(
+        (sum, book) => sum + Number(book.originalPrice || 0) * Number(book.quantity || 0),
+        0,
+    );
+    const totalEstimatedEarningPrice = books.reduce(
+        (sum, book) => sum + Number(book.estimatedEarningPrice || 0) * Number(book.quantity || 0),
+        0,
+    );
+    const exchangeEnabledBooks = books.filter((book) => book.exchangeEnabled).length;
+
+    return {
+        totalBooks: books.length,
+        totalQuantity,
+        totalOriginalPrice,
+        totalEstimatedEarningPrice,
+        exchangeEnabledBooks,
+        averageEstimatedEarningPrice: totalQuantity > 0 ? totalEstimatedEarningPrice / totalQuantity : 0,
+    };
+};
+
+const buildBundleResponse = (bundle, books = []) => {
+    const formattedBooks = books.map(formatBundleBook);
+    const summary = calculateBundleSummary(formattedBooks);
+
+    return {
+        _id: bundle._id,
+        userId: bundle.userId?._id || bundle.userId,
+        userName: bundle.userId?.fullName || bundle.userId?.name || '',
+        userEmail: bundle.userId?.email || '',
+        userPhone: bundle.userId?.phone || '',
+        title: bundle.title || null,
+        userBookStatus: bundle.userBookStatus,
+        adminStatus: bundle.adminStatus,
+        adminPricePercentage: bundle.adminPricePercentage,
+        adminSuggestedPrice: bundle.adminSuggestedPrice,
+        adminDescription: bundle.adminDescription,
+        rejectionReason: bundle.rejectionReason,
+        bookIds: Array.isArray(bundle.bookIds) ? bundle.bookIds.map((bookId) => String(bookId?._id || bookId)).filter(Boolean) : [],
+        books: formattedBooks,
+        summary,
+        createdAt: bundle.createdAt,
+        updatedAt: bundle.updatedAt,
+    };
+};
+
+const normalizeAdminItemType = (value) => {
+    if (!value) {
+        return 'all';
+    }
+
+    const normalized = String(value).toLowerCase();
+    return ['book', 'bundle', 'all'].includes(normalized) ? normalized : null;
+};
+
+const getBundledBookIdSet = async () => {
+    const bundledBooks = await StudentBookBundle.find({ deletedAt: null }).select('bookIds');
+    const bundledBookIds = new Set();
+
+    bundledBooks.forEach((bundle) => {
+        (bundle.bookIds || []).forEach((bookId) => {
+            bundledBookIds.add(String(bookId));
+        });
+    });
+
+    return bundledBookIds;
+};
+
+const buildAdminBookListItem = (book) => ({
+    itemType: 'book',
+    ...formatStudentBookList(book),
+    saleStatus: book.saleStatus,
+    createdAt: book.createdAt,
+    updatedAt: book.updatedAt,
+});
+
+const buildAdminBundleListItem = (bundle) => ({
+    itemType: 'bundle',
+    ...buildBundleResponse(bundle, bundle.bookIds || []),
+});
+
+const paginateItems = (items, page, limit) => {
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
+    const skip = (pageNumber - 1) * limitNumber;
+
+    return {
+        items: items.slice(skip, skip + limitNumber),
+        pagination: {
+            total: items.length,
+            page: pageNumber,
+            limit: limitNumber,
+            totalPages: Math.ceil(items.length / limitNumber),
+        },
+    };
+};
+
+const buildBookFilter = (query = {}, excludedBookIds = []) => {
+    const { search, adminStatus, userBookStatus, saleStatus } = query;
+
+    const filter = {
+        deletedAt: null,
+    };
+
+    if (excludedBookIds.length > 0) {
+        filter._id = { $nin: excludedBookIds };
+    }
+
+    if (search) {
+        filter.$or = [
+            { title: { $regex: search, $options: 'i' } },
+            { author: { $regex: search, $options: 'i' } },
+            { isbn: { $regex: search, $options: 'i' } },
+            { publisherName: { $regex: search, $options: 'i' } },
+        ];
+    }
+
+    if (adminStatus) {
+        filter.adminStatus = adminStatus;
+    }
+
+    if (userBookStatus) {
+        filter.userBookStatus = userBookStatus;
+    }
+
+    if (saleStatus) {
+        filter.saleStatus = saleStatus;
+    }
+
+    return filter;
+};
+
+const countBookStatusTotals = async (excludedBookIds = []) => {
+    const filter = {
+        deletedAt: null,
+    };
+
+    if (excludedBookIds.length > 0) {
+        filter._id = { $nin: excludedBookIds };
+    }
+
+    const [pendingBooks, acceptedBooks, rejectedBooks] = await Promise.all([
+        StudentBook.countDocuments({ ...filter, adminStatus: 'pending' }),
+        StudentBook.countDocuments({ ...filter, adminStatus: 'accepted' }),
+        StudentBook.countDocuments({ ...filter, adminStatus: 'rejected' }),
+    ]);
+
+    return {
+        pendingBooks,
+        acceptedBooks,
+        rejectedBooks,
+    };
+};
+
+const buildBundleFilter = (query = {}) => {
+    const { search, adminStatus, userBookStatus } = query;
+
+    const filter = {
+        deletedAt: null,
+    };
+
+    if (search) {
+        filter.$or = [{ title: { $regex: search, $options: 'i' } }];
+    }
+
+    if (adminStatus) {
+        filter.adminStatus = adminStatus;
+    }
+
+    if (userBookStatus) {
+        filter.userBookStatus = userBookStatus;
+    }
+
+    return filter;
 };
 
 exports.getAllStudentBooksForAdmin = async (req, res) => {
     try {
-        const { search, adminStatus, userBookStatus, saleStatus, page, limit } = req.query;
-
-        const filter = {
-            deletedAt: null,
-        };
-
-        if (search) {
-            filter.$or = [
-                { title: { $regex: search, $options: 'i' } },
-                { author: { $regex: search, $options: 'i' } },
-                { isbn: { $regex: search, $options: 'i' } },
-                { publisherName: { $regex: search, $options: 'i' } },
-            ];
-        }
-
-        if (adminStatus) {
-            filter.adminStatus = adminStatus;
-        }
-
-        if (userBookStatus) {
-            filter.userBookStatus = userBookStatus;
-        }
-
-        if (saleStatus) {
-            filter.saleStatus = saleStatus;
-        }
+        const { page, limit } = req.query;
+        const bundledBookIds = await getBundledBookIdSet();
+        const filter = buildBookFilter(req.query, Array.from(bundledBookIds));
 
         const total = await StudentBook.countDocuments(filter);
 
@@ -75,13 +271,11 @@ exports.getAllStudentBooksForAdmin = async (req, res) => {
 
         return res.status(status.OK).json({
             success: true,
-            data: books.map((book) => formatStudentBookList(book)),
+            data: books.map((book) => buildAdminBookListItem(book)),
             pagination,
             meta: {
                 totalBooks: total,
-                pendingBooks: await StudentBook.countDocuments({ deletedAt: null, adminStatus: 'pending' }),
-                acceptedBooks: await StudentBook.countDocuments({ deletedAt: null, adminStatus: 'accepted' }),
-                rejectedBooks: await StudentBook.countDocuments({ deletedAt: null, adminStatus: 'rejected' }),
+                ...(await countBookStatusTotals(Array.from(bundledBookIds))),
             },
         });
     } catch (error) {
@@ -108,6 +302,24 @@ exports.getStudentBookByIdForAdmin = async (req, res) => {
             deletedAt: null,
         })
             .populate('userId', 'fullName name email phone')
+            .populate('universityId', 'name')
+            .populate('collegeId', 'name')
+            .populate({
+                path: 'branchId',
+                select: 'name departmentId',
+                populate: {
+                    path: 'departmentId',
+                    select: 'name collegeId',
+                    populate: {
+                        path: 'collegeId',
+                        select: 'name universityId',
+                        populate: {
+                            path: 'universityId',
+                            select: 'name',
+                        },
+                    },
+                },
+            })
             .populate({
                 path: 'academicDistribution.branchId',
                 select: 'name departmentId',
@@ -164,6 +376,18 @@ exports.getStudentBookByIdForAdmin = async (req, res) => {
                 language: book.language,
                 edition: book.edition,
                 originalPrice: book.originalPrice,
+                estimatedEarningPrice: book.estimatedEarningPrice,
+                university: book.universityId ? { _id: book.universityId._id, name: book.universityId.name } : null,
+                college: book.collegeId ? { _id: book.collegeId._id, name: book.collegeId.name } : null,
+                branch: book.branchId
+                    ? {
+                          _id: book.branchId._id || book.branchId,
+                          name: book.branchId.name || '',
+                          department: book.branchId.departmentId
+                              ? { _id: book.branchId.departmentId._id || book.branchId.departmentId, name: book.branchId.departmentId.name || '' }
+                              : null,
+                      }
+                    : null,
                 quantity: book.quantity,
                 description: book.description,
                 images: Array.isArray(book.images) ? book.images.map((img) => getImagekitUrl(img)) : [],
@@ -274,6 +498,361 @@ exports.reviewStudentBook = async (req, res) => {
                 rejectionReason: updatedBook.rejectionReason,
             },
         });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getAllStudentBookBundlesForAdmin = async (req, res) => {
+    try {
+        const { page, limit } = req.query;
+        const filter = buildBundleFilter(req.query);
+
+        const total = await StudentBookBundle.countDocuments(filter);
+
+        let query = StudentBookBundle.find(filter)
+            .populate('userId', 'fullName name email phone')
+            .populate({
+                path: 'bookIds',
+                match: { deletedAt: null },
+                populate: [
+                    {
+                        path: 'universityId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'collegeId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'branchId',
+                        select: 'name departmentId',
+                        populate: {
+                            path: 'departmentId',
+                            select: 'name',
+                        },
+                    },
+                ],
+            })
+            .sort({ createdAt: -1 });
+
+        let pagination = null;
+
+        if (page && limit) {
+            const pageNumber = Number(page);
+            const limitNumber = Number(limit);
+            const skip = (pageNumber - 1) * limitNumber;
+
+            query = query.skip(skip).limit(limitNumber);
+
+            pagination = {
+                total,
+                page: pageNumber,
+                limit: limitNumber,
+                totalPages: Math.ceil(total / limitNumber),
+            };
+        }
+
+        const bundles = await query;
+        const bundleList = bundles.map((bundle) => buildAdminBundleListItem(bundle));
+
+        return res.status(status.OK).json({
+            success: true,
+            data: bundleList,
+            pagination,
+            meta: {
+                totalBundles: total,
+                pendingBundles: await StudentBookBundle.countDocuments({ deletedAt: null, adminStatus: 'pending' }),
+                acceptedBundles: await StudentBookBundle.countDocuments({ deletedAt: null, adminStatus: 'accepted' }),
+                rejectedBundles: await StudentBookBundle.countDocuments({ deletedAt: null, adminStatus: 'rejected' }),
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getAdminStudentInventory = async (req, res) => {
+    try {
+        const itemType = normalizeAdminItemType(req.query.itemType);
+
+        if (!itemType) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'itemType must be either book, bundle, or all',
+            });
+        }
+
+        if (itemType === 'book') {
+            return exports.getAllStudentBooksForAdmin(req, res);
+        }
+
+        if (itemType === 'bundle') {
+            return exports.getAllStudentBookBundlesForAdmin(req, res);
+        }
+
+        const { page, limit } = req.query;
+        const bundledBookIds = await getBundledBookIdSet();
+
+        const bookFilter = buildBookFilter(req.query, Array.from(bundledBookIds));
+        const bundleFilter = buildBundleFilter(req.query);
+
+        const [books, bundles] = await Promise.all([
+            StudentBook.find(bookFilter)
+                .populate('userId', 'fullName name email phone')
+                .sort({ createdAt: -1 }),
+            StudentBookBundle.find(bundleFilter)
+                .populate('userId', 'fullName name email phone')
+                .populate({
+                    path: 'bookIds',
+                    match: { deletedAt: null },
+                    populate: [
+                        {
+                            path: 'universityId',
+                            select: 'name',
+                        },
+                        {
+                            path: 'collegeId',
+                            select: 'name',
+                        },
+                        {
+                            path: 'branchId',
+                            select: 'name departmentId',
+                            populate: {
+                                path: 'departmentId',
+                                select: 'name',
+                            },
+                        },
+                    ],
+                })
+                .sort({ createdAt: -1 }),
+        ]);
+
+        const combinedItems = [
+            ...books.map((book) => buildAdminBookListItem(book)),
+            ...bundles.map((bundle) => buildAdminBundleListItem(bundle)),
+        ].sort((first, second) => new Date(second.createdAt) - new Date(first.createdAt));
+
+        let pagination = null;
+        let data = combinedItems;
+
+        if (page && limit) {
+            const paginated = paginateItems(combinedItems, page, limit);
+            data = paginated.items;
+            pagination = paginated.pagination;
+        }
+
+        return res.status(status.OK).json({
+            success: true,
+            data,
+            pagination,
+            meta: {
+                totalBooks: books.length,
+                totalBundles: bundles.length,
+                ...(await countBookStatusTotals(Array.from(bundledBookIds))),
+                pendingBundles: await StudentBookBundle.countDocuments({ deletedAt: null, adminStatus: 'pending' }),
+                acceptedBundles: await StudentBookBundle.countDocuments({ deletedAt: null, adminStatus: 'accepted' }),
+                rejectedBundles: await StudentBookBundle.countDocuments({ deletedAt: null, adminStatus: 'rejected' }),
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getStudentBookBundleByIdForAdmin = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid bundle id',
+            });
+        }
+
+        const bundle = await StudentBookBundle.findOne({
+            _id: id,
+            deletedAt: null,
+        })
+            .populate('userId', 'fullName name email phone')
+            .populate({
+                path: 'bookIds',
+                match: { deletedAt: null },
+                populate: [
+                    {
+                        path: 'universityId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'collegeId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'branchId',
+                        select: 'name departmentId',
+                        populate: {
+                            path: 'departmentId',
+                            select: 'name',
+                        },
+                    },
+                ],
+            });
+
+        if (!bundle) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Student book bundle not found',
+            });
+        }
+
+        return res.status(status.OK).json({
+            success: true,
+            data: buildBundleResponse(bundle, bundle.bookIds || []),
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.reviewStudentBookBundle = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { adminStatus, adminPricePercentage, adminSuggestedPrice, adminDescription, rejectionReason } = req.body;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid bundle id',
+            });
+        }
+
+        const bundle = await StudentBookBundle.findOne({
+            _id: id,
+            deletedAt: null,
+        }).populate({
+            path: 'bookIds',
+            match: { deletedAt: null },
+        });
+
+        if (!bundle) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Student book bundle not found',
+            });
+        }
+
+        if (bundle.userBookStatus === 'not_sell') {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Cannot review this bundle because the student has marked it as not for sale',
+            });
+        }
+
+        const totalOriginalPrice = (bundle.bookIds || []).reduce(
+            (sum, book) => sum + Number(book.originalPrice || 0) * Number(book.quantity || 0),
+            0,
+        );
+
+        const updateData = {
+            adminStatus,
+            adminDescription: adminDescription || '',
+            rejectionReason: rejectionReason || '',
+        };
+
+        if (adminStatus === 'accepted') {
+            updateData.rejectionReason = '';
+
+            if (adminPricePercentage !== undefined && adminPricePercentage !== null && adminPricePercentage !== '') {
+                updateData.adminPricePercentage = Number(adminPricePercentage);
+            }
+
+            if (adminSuggestedPrice !== undefined && adminSuggestedPrice !== null && adminSuggestedPrice !== '') {
+                updateData.adminSuggestedPrice = Number(adminSuggestedPrice);
+            } else if (
+                updateData.adminPricePercentage !== undefined &&
+                totalOriginalPrice !== undefined &&
+                totalOriginalPrice !== null
+            ) {
+                updateData.adminSuggestedPrice = (Number(totalOriginalPrice) * Number(updateData.adminPricePercentage)) / 100;
+            }
+        }
+
+        if (adminStatus === 'rejected') {
+            updateData.adminPricePercentage = null;
+            updateData.adminSuggestedPrice = null;
+        }
+
+        const updatedBundle = await StudentBookBundle.findByIdAndUpdate(id, updateData, {
+            new: true,
+            runValidators: true,
+        })
+            .populate('userId', 'fullName name email phone')
+            .populate({
+                path: 'bookIds',
+                match: { deletedAt: null },
+                populate: [
+                    {
+                        path: 'universityId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'collegeId',
+                        select: 'name',
+                    },
+                    {
+                        path: 'branchId',
+                        select: 'name departmentId',
+                        populate: {
+                            path: 'departmentId',
+                            select: 'name',
+                        },
+                    },
+                ],
+            });
+
+        return res.status(status.OK).json({
+            success: true,
+            message: `Student book bundle ${adminStatus} successfully`,
+            data: buildBundleResponse(updatedBundle, updatedBundle.bookIds || []),
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.reviewAdminStudentInventoryItem = async (req, res) => {
+    try {
+        const { itemType, id } = req.params;
+        const normalizedItemType = normalizeAdminItemType(itemType);
+
+        if (normalizedItemType !== 'book' && normalizedItemType !== 'bundle') {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'itemType must be either book or bundle',
+            });
+        }
+
+        if (normalizedItemType === 'book') {
+            return exports.reviewStudentBook(req, res);
+        }
+
+        return exports.reviewStudentBookBundle(req, res);
     } catch (error) {
         return res.status(status.InternalServerError).json({
             success: false,

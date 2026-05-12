@@ -26,6 +26,29 @@ const getBuybackUnitValue = (book) => {
     return Math.max(0, Math.round(baseValue * (buybackPercentage / 100)));
 };
 
+const summarizeCartCredits = (items = []) => {
+    const buyItems = items.filter((item) => item.itemType === 'buy');
+    const sellItems = items.filter((item) => item.itemType === 'sell');
+    const tradeInItems = sellItems.filter((item) => (item.bookSource || 'book') === 'book');
+    const exchangeItems = sellItems.filter((item) => (item.bookSource || 'book') === 'student-book');
+
+    const buySubtotal = buyItems.reduce((sum, item) => sum + Number(item.lineTotal || 0), 0);
+    const tradeInCredit = tradeInItems.reduce((sum, item) => sum + Number(item.lineTotal || 0), 0);
+    const exchangeCredit = exchangeItems.reduce((sum, item) => sum + Number(item.lineTotal || 0), 0);
+
+    return {
+        buyItems,
+        sellItems,
+        tradeInItems,
+        exchangeItems,
+        buySubtotal,
+        tradeInCredit,
+        exchangeCredit,
+        sellCredit: tradeInCredit + exchangeCredit,
+        payableAmount: Math.max(buySubtotal - tradeInCredit, 0),
+    };
+};
+
 const buildBookDetails = (book = {}, fallbackBookId = null, bookSource = 'book') => {
     // Handle null/undefined book
     if (!book || !book._id) {
@@ -125,6 +148,7 @@ const formatCartResponse = (cartDoc) => {
 
         return {
             itemType,
+            creditType: itemType === 'sell' ? (bookSource === 'student-book' ? 'exchange' : 'trade-in') : 'buy',
             bookId: book._id || item.bookId,
             book: bookDetails,
             title: book.title || null,
@@ -141,24 +165,24 @@ const formatCartResponse = (cartDoc) => {
         };
     });
 
-    const buyItems = items.filter((item) => item.itemType === 'buy');
-    const sellItems = items.filter((item) => item.itemType === 'sell');
-
-    const buySubtotal = buyItems.reduce((sum, item) => sum + item.lineTotal, 0);
-    const sellCredit = sellItems.reduce((sum, item) => sum + item.lineTotal, 0);
-    const payableAmount = Math.max(buySubtotal - sellCredit, 0);
+    const summary = summarizeCartCredits(items);
 
     return {
         studentId: data.studentId,
         totalItems: items.reduce((sum, item) => sum + item.quantity, 0),
-        totalBuyItems: buyItems.reduce((sum, item) => sum + item.quantity, 0),
-        totalSellItems: sellItems.reduce((sum, item) => sum + item.quantity, 0),
-        buySubtotal,
-        sellCredit,
-        payableAmount,
+        totalBuyItems: summary.buyItems.reduce((sum, item) => sum + item.quantity, 0),
+        totalSellItems: summary.sellItems.reduce((sum, item) => sum + item.quantity, 0),
+        buySubtotal: summary.buySubtotal,
+        tradeInCredit: summary.tradeInCredit,
+        exchangeCredit: summary.exchangeCredit,
+        sellCredit: summary.sellCredit,
+        payableAmount: summary.payableAmount,
+            totalAmount: summary.payableAmount,
         items,
-        buyItems,
-        sellItems,
+        buyItems: summary.buyItems,
+        sellItems: summary.sellItems,
+        tradeInItems: summary.tradeInItems,
+        exchangeItems: summary.exchangeItems,
     };
 };
 
@@ -577,11 +601,16 @@ exports.getMyCart = async (req, res) => {
                     totalBuyItems: 0,
                     totalSellItems: 0,
                     buySubtotal: 0,
+                    tradeInCredit: 0,
+                    exchangeCredit: 0,
                     sellCredit: 0,
                     payableAmount: 0,
+                        totalAmount: 0,
                     items: [],
                     buyItems: [],
                     sellItems: [],
+                    tradeInItems: [],
+                    exchangeItems: [],
                 },
             });
         }
@@ -622,11 +651,15 @@ exports.clearCart = async (req, res) => {
                     totalBuyItems: 0,
                     totalSellItems: 0,
                     buySubtotal: 0,
+                    tradeInCredit: 0,
+                    exchangeCredit: 0,
                     sellCredit: 0,
                     payableAmount: 0,
                     items: [],
                     buyItems: [],
                     sellItems: [],
+                    tradeInItems: [],
+                    exchangeItems: [],
                 },
             });
         }
@@ -643,11 +676,15 @@ exports.clearCart = async (req, res) => {
                 totalBuyItems: 0,
                 totalSellItems: 0,
                 buySubtotal: 0,
+                tradeInCredit: 0,
+                exchangeCredit: 0,
                 sellCredit: 0,
                 payableAmount: 0,
                 items: [],
                 buyItems: [],
                 sellItems: [],
+                tradeInItems: [],
+                exchangeItems: [],
             },
         });
     } catch (error) {
@@ -684,6 +721,11 @@ exports.checkoutCart = async (req, res) => {
         const cartData = formatCartResponse(populatedCart);
         const buyItems = cartData.items.filter((item) => item.itemType === 'buy');
         const sellItems = cartData.items.filter((item) => item.itemType === 'sell');
+        const tradeInItems = sellItems.filter((item) => (item.bookSource || 'book') === 'book');
+        const exchangeItems = sellItems.filter((item) => (item.bookSource || 'book') === 'student-book');
+        const tradeInCredit = tradeInItems.reduce((sum, item) => sum + Number(item.lineTotal || 0), 0);
+        const exchangeCredit = exchangeItems.reduce((sum, item) => sum + Number(item.lineTotal || 0), 0);
+        const sellCredit = tradeInCredit + exchangeCredit;
 
         if (!buyItems.length) {
             return res.status(status.BadRequest).json({
@@ -798,6 +840,7 @@ exports.checkoutCart = async (req, res) => {
                 lineTotal: item.lineTotal,
                 itemType: 'sell',
                 bookSource,
+                creditType: bookSource === 'student-book' ? 'exchange' : 'trade-in',
                 buybackPercentage: bookSource === 'book' ? item.buybackPercentage : 0,
             });
         }
@@ -843,8 +886,12 @@ exports.checkoutCart = async (req, res) => {
             buyItems: buyOrderItems,
             sellItems: sellOrderItems,
             buySubtotal: cartData.buySubtotal,
-            sellCredit: cartData.sellCredit,
-            payableAmount: payableAmountWithShipping,
+            sellCredit,
+            tradeInCredit,
+            exchangeCredit,
+            exchangeStatus: exchangeCredit > 0 ? 'pending_review' : 'not_required',
+            payableAmount: Number(cartData.payableAmount || 0) + shippingChargeValue,
+                totalAmount: Number(cartData.payableAmount || 0) + shippingChargeValue,
             shippingCharge: shippingChargeValue,
             status: 'Completed',
             notes: notes || '',
@@ -888,6 +935,9 @@ exports.checkoutCart = async (req, res) => {
                 studentId,
                 buySubtotal: tradeOrder.buySubtotal,
                 sellCredit: tradeOrder.sellCredit,
+                tradeInCredit: tradeOrder.tradeInCredit,
+                exchangeCredit: tradeOrder.exchangeCredit,
+                exchangeStatus: tradeOrder.exchangeStatus,
                 payableAmount: tradeOrder.payableAmount,
                 totalAmount: tradeOrder.payableAmount,
                 shippingCharge: tradeOrder.shippingCharge,

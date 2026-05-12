@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth.middleware');
+const authorize = require('../middleware/authorize.middleware');
 const adminController = require('../controllers/admin.controller');
 const { registerValidation, loginValidation, changePasswordValidation } = require('../validation/admin.validation');
 
@@ -9,4 +10,13 @@ router.post('/register', registerValidation, adminController.register);
 router.post('/login', loginValidation, adminController.login);
 router.post('/change-password', auth, changePasswordValidation, adminController.changePassword);
 router.post('/logout', auth, adminController.logout);
+
+router.get('/orders', auth, authorize('admin'), adminController.getOrders);
+router.get('/orders/:id', auth, authorize('admin'), adminController.getOrderById);
+router.patch('/orders/:id/exchange-status', auth, authorize('admin'), adminController.updateOrderExchangeStatus);
+
+router.get('/students/:studentId/orders', auth, authorize('admin'), adminController.getStudentOrderHistory);
+router.get('/students/:studentId/cart', auth, authorize('admin'), adminController.getStudentCartData);
+router.get('/students/:studentId/selling-history', auth, authorize('admin'), adminController.getStudentSellingHistory);
+router.get('/students/:studentId/saved-books', auth, authorize('admin'), adminController.getStudentSavedBooks);
 module.exports = router;

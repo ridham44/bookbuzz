@@ -15,19 +15,37 @@ const formatStudentBookImages = (book) => {
     };
 };
 
+const formatRelation = (relation) => {
+    if (!relation) {
+        return null;
+    }
+
+    return {
+        _id: relation._id || relation.id || relation,
+        name: relation.name || '',
+    };
+};
+
 const formatBundleBook = (book) => {
     const formattedBook = formatStudentBookImages(book);
+    const university = book.university || formatRelation(book.universityId);
+    const college = book.college || formatRelation(book.collegeId);
+    const branchSource = book.branch || book.branchId;
+    const departmentSource = branchSource?.department || branchSource?.departmentId;
 
     return {
         ...formattedBook,
-        university: book.universityId ? { _id: book.universityId._id, name: book.universityId.name } : null,
-        college: book.collegeId ? { _id: book.collegeId._id, name: book.collegeId.name } : null,
-        branch: book.branchId
+        university,
+        college,
+        branch: branchSource
             ? {
-                _id: book.branchId._id,
-                name: book.branchId.name,
-                department: book.branchId.departmentId
-                    ? { _id: book.branchId.departmentId._id, name: book.branchId.departmentId.name }
+                _id: branchSource._id || branchSource.id || branchSource,
+                name: branchSource.name || '',
+                department: departmentSource
+                    ? {
+                        _id: departmentSource._id || departmentSource.id || departmentSource,
+                        name: departmentSource.name || '',
+                    }
                     : null,
             }
             : null,
@@ -64,6 +82,12 @@ const buildBundleResponse = (bundle, books = []) => {
     return {
         _id: bundle._id,
         title: bundle.title || null,
+        userBookStatus: bundle.userBookStatus,
+        adminStatus: bundle.adminStatus,
+        adminPricePercentage: bundle.adminPricePercentage,
+        adminSuggestedPrice: bundle.adminSuggestedPrice,
+        adminDescription: bundle.adminDescription,
+        rejectionReason: bundle.rejectionReason,
         bookIds: Array.isArray(bundle.bookIds) ? bundle.bookIds.map((bookId) => String(bookId)) : [],
         books: formattedBooks,
         summary,
@@ -320,6 +344,12 @@ exports.createStudentBookBundle = async (req, res) => {
         const createdBundle = await StudentBookBundle.create({
             userId,
             title: bundleTitle,
+            userBookStatus: req.body.userBookStatus || 'sell',
+            adminStatus: 'pending',
+            adminPricePercentage: null,
+            adminSuggestedPrice: null,
+            adminDescription: '',
+            rejectionReason: '',
             bookIds: createdBookIds,
         });
 
@@ -372,6 +402,7 @@ exports.createStudentBookBundle = async (req, res) => {
             data: {
                 bundleId: createdBundle._id,
                 bundleTitle: createdBundle.title,
+                bundle: buildBundleResponse(createdBundle, createdBooks),
                 bookIds: createdBookIds,
                 totalCreated: createdBooks.length,
                 summary: bundleSummary,
@@ -779,6 +810,76 @@ exports.getMyStudentBookBundleById = async (req, res) => {
         return res.status(status.OK).json({
             success: true,
             message: 'Student book bundle fetched successfully',
+            data: buildBundleResponse(bundle, bundle.bookIds || []),
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.changeMyStudentBookBundleStatus = async (req, res) => {
+    try {
+        const userId = req.user.id;
+        const { id } = req.params;
+        const { userBookStatus } = req.body;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid bundle id',
+            });
+        }
+
+        const bundle = await StudentBookBundle.findOne({
+            _id: id,
+            userId,
+            deletedAt: null,
+        }).populate({
+            path: 'bookIds',
+            match: { deletedAt: null },
+            populate: [
+                {
+                    path: 'universityId',
+                    select: 'name',
+                },
+                {
+                    path: 'collegeId',
+                    select: 'name',
+                },
+                {
+                    path: 'branchId',
+                    select: 'name departmentId',
+                    populate: {
+                        path: 'departmentId',
+                        select: 'name',
+                    },
+                },
+            ],
+        });
+
+        if (!bundle) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Student book bundle not found',
+            });
+        }
+
+        if (bundle.adminStatus !== 'pending') {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'You can change bundle status only when admin status is pending',
+            });
+        }
+
+        bundle.userBookStatus = userBookStatus;
+        await bundle.save();
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Student book bundle status updated successfully',
             data: buildBundleResponse(bundle, bundle.bookIds || []),
         });
     } catch (error) {

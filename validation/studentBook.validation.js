@@ -507,10 +507,10 @@ exports.validateChangeStudentBookStatus = (req, res, next) => {
             });
         }
 
-        if (!['sell', 'not_sell'].includes(userBookStatus)) {
+        if (!['sell', 'not_sell', 'exchange'].includes(userBookStatus)) {
             return res.status(status.BadRequest).json({
                 success: false,
-                message: 'User book status must be either sell or not_sell',
+                message: 'User book status must be either sell, not_sell or exchange',
             });
         }
 
@@ -526,6 +526,7 @@ exports.validateChangeStudentBookStatus = (req, res, next) => {
 exports.validateCreateStudentBookBundle = async (req, res, next) => {
     try {
         let books = req.body.books;
+        const bundleUserBookStatus = req.body.userBookStatus;
 
         if (!books) {
             return res.status(status.BadRequest).json({
@@ -549,6 +550,13 @@ exports.validateCreateStudentBookBundle = async (req, res, next) => {
             return res.status(status.BadRequest).json({
                 success: false,
                 message: 'books must be a non-empty array',
+            });
+        }
+
+        if (bundleUserBookStatus && !['sell', 'not_sell', 'exchange'].includes(bundleUserBookStatus)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'userBookStatus must be either sell, not_sell or exchange',
             });
         }
 
@@ -696,6 +704,34 @@ exports.validateCreateStudentBookBundle = async (req, res, next) => {
         }
 
         req.body.books = normalizedBooks;
+        req.body.userBookStatus = bundleUserBookStatus || 'sell';
+
+        return next();
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.validateChangeStudentBookBundleStatus = (req, res, next) => {
+    try {
+        const { userBookStatus } = req.body;
+
+        if (!userBookStatus) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'userBookStatus is required',
+            });
+        }
+
+        if (!['sell', 'not_sell', 'exchange'].includes(userBookStatus)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'User book status must be either sell, not_sell or exchange',
+            });
+        }
 
         return next();
     } catch (error) {

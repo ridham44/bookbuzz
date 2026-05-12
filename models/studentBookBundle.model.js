@@ -12,6 +12,36 @@ const studentBookBundleSchema = new mongoose.Schema(
             trim: true,
             default: '',
         },
+        userBookStatus: {
+            type: String,
+            enum: ['sell', 'not_sell', 'exchange'],
+            default: 'sell',
+        },
+        adminStatus: {
+            type: String,
+            enum: ['pending', 'accepted', 'rejected'],
+            default: 'pending',
+        },
+        adminPricePercentage: {
+            type: Number,
+            min: 0,
+            max: 100,
+            default: null,
+        },
+        adminSuggestedPrice: {
+            type: Number,
+            default: null,
+        },
+        adminDescription: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        rejectionReason: {
+            type: String,
+            trim: true,
+            default: '',
+        },
         bookIds: [
             {
                 type: mongoose.Schema.Types.ObjectId,

@@ -14,10 +14,31 @@ router.get(
 );
 
 router.get(
+    '/items',
+    auth,
+    authorize('admin'),
+    controller.getAdminStudentInventory,
+);
+
+router.get(
+    '/bundles',
+    auth,
+    authorize('admin'),
+    controller.getAllStudentBookBundlesForAdmin,
+);
+
+router.get(
     '/:id',
     auth,
     authorize('admin'),
     controller.getStudentBookByIdForAdmin,
+);
+
+router.get(
+    '/bundles/:id',
+    auth,
+    authorize('admin'),
+    controller.getStudentBookBundleByIdForAdmin,
 );
 
 router.patch(
@@ -26,6 +47,22 @@ router.patch(
     authorize('admin'),
     validation.validateReviewStudentBook,
     controller.reviewStudentBook,
+);
+
+router.patch(
+    '/items/:itemType/:id/review',
+    auth,
+    authorize('admin'),
+    validation.validateReviewStudentBook,
+    controller.reviewAdminStudentInventoryItem,
+);
+
+router.patch(
+    '/bundles/:id/review',
+    auth,
+    authorize('admin'),
+    validation.validateReviewStudentBookBundle,
+    controller.reviewStudentBookBundle,
 );
 
 module.exports = router;

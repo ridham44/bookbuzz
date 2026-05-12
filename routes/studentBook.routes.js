@@ -24,6 +24,14 @@ router.get('/bundles', auth, authorize('student'), controller.getMyStudentBookBu
 
 router.get('/bundles/:id', auth, authorize('student'), controller.getMyStudentBookBundleById);
 
+router.patch(
+    '/bundles/:id/status',
+    auth,
+    authorize('student'),
+    validation.validateChangeStudentBookBundleStatus,
+    controller.changeMyStudentBookBundleStatus,
+);
+
 router.get('/my-books/:id', auth, authorize('student'), controller.getMyStudentBookById);
 
 router.put(
