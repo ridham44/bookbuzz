@@ -3,6 +3,7 @@ const router = express.Router();
 const auth = require('../middleware/auth.middleware');
 const authorize = require('../middleware/authorize.middleware');
 const adminController = require('../controllers/admin.controller');
+const tradeOrderController = require('../controllers/tradeOrder.controller');
 const { registerValidation, loginValidation, changePasswordValidation } = require('../validation/admin.validation');
 
 router.get('/logs',adminController.getLogLoginList);
@@ -19,4 +20,9 @@ router.get('/students/:studentId/orders', auth, authorize('admin'), adminControl
 router.get('/students/:studentId/cart', auth, authorize('admin'), adminController.getStudentCartData);
 router.get('/students/:studentId/selling-history', auth, authorize('admin'), adminController.getStudentSellingHistory);
 router.get('/students/:studentId/saved-books', auth, authorize('admin'), adminController.getStudentSavedBooks);
+
+// Shipping Management (Admin)
+router.post('/orders/:orderId/shipping/initiate', auth, authorize('admin'), tradeOrderController.initiateShipping);
+router.patch('/orders/:orderId/shipping/status', auth, authorize('admin'), tradeOrderController.updateShippingStatus);
+router.get('/orders/shipping/all', auth, authorize('admin'), tradeOrderController.getAllOrdersWithShipping);
 module.exports = router;

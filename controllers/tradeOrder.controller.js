@@ -188,3 +188,186 @@ exports.getOrderById = async (req, res) => {
         return res.status(status.InternalServerError).json({ success: false, message: error.message });
     }
 };
+
+// Initiate shipping for an order (Admin)
+exports.initiateShipping = async (req, res) => {
+    try {
+        const { orderId } = req.params;
+        const { shippingCarrier, trackingNumber, estimatedDeliveryDate, notes } = req.body;
+
+        const order = await TradeOrder.findById(orderId);
+        if (!order) {
+            return res.status(status.NotFound).json({ success: false, message: 'Order not found' });
+        }
+
+        if (order.shippingStatus !== 'pending') {
+            return res.status(status.BadRequest).json({ 
+                success: false, 
+                message: `Cannot initiate shipping for order with status: ${order.shippingStatus}` 
+            });
+        }
+
+        order.shippingStatus = 'processing';
+        order.shippingCarrier = shippingCarrier || '';
+        order.trackingNumber = trackingNumber || '';
+        order.estimatedDeliveryDate = estimatedDeliveryDate ? new Date(estimatedDeliveryDate) : null;
+        
+        // Add to timeline
+        order.shippingTimeline.push({
+            status: 'processing',
+            description: notes || 'Shipment processing started',
+            timestamp: new Date(),
+        });
+
+        await order.save();
+
+        const formatted = await formatTradeOrderResponse(order);
+        return res.status(status.OK).json({ 
+            success: true, 
+            message: 'Shipping initiated successfully',
+            data: formatted 
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({ success: false, message: error.message });
+    }
+};
+
+// Update shipping status (Admin)
+exports.updateShippingStatus = async (req, res) => {
+    try {
+        const { orderId } = req.params;
+        const { shippingStatus, location, description } = req.body;
+
+        const validStatuses = ['pending', 'processing', 'shipped', 'in_transit', 'delivered', 'cancelled'];
+        if (!validStatuses.includes(shippingStatus)) {
+            return res.status(status.BadRequest).json({ 
+                success: false, 
+                message: `Invalid shipping status. Allowed values: ${validStatuses.join(', ')}` 
+            });
+        }
+
+        const order = await TradeOrder.findById(orderId);
+        if (!order) {
+            return res.status(status.NotFound).json({ success: false, message: 'Order not found' });
+        }
+
+        order.shippingStatus = shippingStatus;
+
+        // Set actual delivery date if delivered
+        if (shippingStatus === 'delivered') {
+            order.actualDeliveryDate = new Date();
+        }
+
+        // Set shipped date if shipped
+        if (shippingStatus === 'shipped' && !order.shippedAt) {
+            order.shippedAt = new Date();
+        }
+
+        // Add to timeline
+        order.shippingTimeline.push({
+            status: shippingStatus,
+            description: description || `Status updated to ${shippingStatus}`,
+            location: location || '',
+            timestamp: new Date(),
+        });
+
+        await order.save();
+
+        const formatted = await formatTradeOrderResponse(order);
+        return res.status(status.OK).json({ 
+            success: true, 
+            message: 'Shipping status updated successfully',
+            data: formatted 
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({ success: false, message: error.message });
+    }
+};
+
+// Get shipment tracking details (Student/User)
+exports.getShippingTracking = async (req, res) => {
+    try {
+        const { orderId } = req.params;
+        const studentId = req.user.id;
+
+        const order = await TradeOrder.findOne({ _id: orderId, studentId, deletedAt: null });
+        if (!order) {
+            return res.status(status.NotFound).json({ success: false, message: 'Order not found' });
+        }
+
+        const trackingData = {
+            tradeOrderId: order.tradeOrderId,
+            shippingStatus: order.shippingStatus,
+            trackingNumber: order.trackingNumber,
+            shippingCarrier: order.shippingCarrier,
+            shippedAt: order.shippedAt,
+            estimatedDeliveryDate: order.estimatedDeliveryDate,
+            actualDeliveryDate: order.actualDeliveryDate,
+            shippingAddress: order.shippingAddress,
+            timeline: order.shippingTimeline.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)),
+        };
+
+        return res.status(status.OK).json({ 
+            success: true, 
+            data: trackingData 
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({ success: false, message: error.message });
+    }
+};
+
+// Get all orders with shipping status (Admin)
+exports.getAllOrdersWithShipping = async (req, res) => {
+    try {
+        const { page = 1, limit = 10, shippingStatus, search } = req.query;
+        const skip = (Number(page) - 1) * Number(limit);
+
+        let query = { deletedAt: null };
+
+        if (shippingStatus) {
+            query.shippingStatus = shippingStatus;
+        }
+
+        if (search) {
+            query.$or = [
+                { tradeOrderId: { $regex: search, $options: 'i' } },
+                { 'shippingAddress.fullName': { $regex: search, $options: 'i' } },
+                { trackingNumber: { $regex: search, $options: 'i' } },
+            ];
+        }
+
+        const total = await TradeOrder.countDocuments(query);
+        const orders = await TradeOrder.find(query)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(Number(limit))
+            .populate('studentId', 'fullName email phone');
+
+        const data = await Promise.all(
+            orders.map(async (order) => {
+                const formatted = await formatTradeOrderResponse(order);
+                return {
+                    ...formatted,
+                    shippingStatus: order.shippingStatus,
+                    trackingNumber: order.trackingNumber,
+                    shippingCarrier: order.shippingCarrier,
+                    estimatedDeliveryDate: order.estimatedDeliveryDate,
+                    actualDeliveryDate: order.actualDeliveryDate,
+                };
+            }),
+        );
+
+        return res.status(status.OK).json({ 
+            success: true, 
+            data,
+            pagination: {
+                page: Number(page),
+                limit: Number(limit),
+                total,
+                totalPages: Math.ceil(total / Number(limit)),
+            }
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({ success: false, message: error.message });
+    }
+};

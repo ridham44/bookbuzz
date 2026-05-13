@@ -26,6 +26,9 @@ router.delete('/cart', auth, authorize('student'), cartController.clearCart);
 router.get('/trade-orders/my', auth, authorize('student', 'user'), tradeOrderController.getMyOrders);
 router.get('/trade-orders/:id', auth, authorize('student', 'user'), tradeOrderController.getOrderById);
 
+// Shipping & Tracking (Student)
+router.get('/trade-orders/:orderId/shipping/track', auth, authorize('student', 'user'), tradeOrderController.getShippingTracking);
+
 // Saved books (wishlist)
 router.post('/saved-books', auth, authorize('student', 'user'), savedBookController.addSavedBook);
 router.get('/saved-books', auth, authorize('student', 'user'), savedBookController.getSavedBooks);

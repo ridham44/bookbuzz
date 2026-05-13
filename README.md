@@ -4,7 +4,7 @@ Complete guide for all Student and User-related API endpoints in BookBuzz applic
 
 ## Pinned Admin APIs
 
-Use these endpoints for admin student-insight views:
+Use these endpoints for admin student-insight views and shipping management:
 
 - `GET /api/admin/students/:studentId/orders`
 - `GET /api/admin/students/:studentId/cart`
@@ -15,6 +15,9 @@ Use these endpoints for admin student-insight views:
 - `GET /api/admin/orders`
 - `GET /api/admin/orders/:id`
 - `PATCH /api/admin/orders/:id/exchange-status`
+- `POST /api/admin/orders/:orderId/shipping/initiate` - Initiate shipping for order
+- `PATCH /api/admin/orders/:orderId/shipping/status` - Update shipping status
+- `GET /api/admin/orders/shipping/all` - Get all orders with shipping info
 
 All of these endpoints require an admin token.
 
@@ -30,7 +33,11 @@ All of these endpoints require an admin token.
 5. [Shopping/Cart APIs](#shoppingcart-apis)
 6. [Student Books (Sell/Trade) APIs](#student-books-selltrade-apis)
 7. [Purchase APIs](#purchase-apis)
-8. [Error Responses](#error-responses)
+8. [Order Management & Shipping APIs](#order-management--shipping-apis)
+   - [Student Order APIs](#student-order-apis)
+   - [Shipping & Tracking APIs](#shipping--tracking-apis)
+   - [Admin Shipping Management APIs](#admin-shipping-management-apis)
+9. [Error Responses](#error-responses)
 
 ---
 
@@ -2933,6 +2940,341 @@ id: <purchase_id> (MongoDB ObjectId)
   "message": "Purchase deleted successfully",
   "data": {
     "_id": "507f1f77bcf86cd799439051"
+  }
+}
+```
+
+---
+
+## Order Management & Shipping APIs
+
+### Student Order APIs
+
+#### 1. Get My Orders
+**Endpoint:** `GET /api/users/trade-orders/my`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Description:** Fetch all orders placed by the logged-in student.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439051",
+      "tradeOrderId": "TO-20260513-001",
+      "studentId": "507f1f77bcf86cd799439011",
+      "studentName": "John Doe",
+      "studentEmail": "john@example.com",
+      "studentPhone": "9876543210",
+      "buyItems": [
+        {
+          "bookId": "507f1f77bcf86cd799439012",
+          "title": "Data Structures",
+          "quantity": 2,
+          "unitPrice": 500,
+          "lineTotal": 1000,
+          "itemType": "buy"
+        }
+      ],
+      "sellItems": [
+        {
+          "bookId": "507f1f77bcf86cd799439013",
+          "title": "Old Book",
+          "quantity": 1,
+          "unitPrice": 200,
+          "lineTotal": 200,
+          "itemType": "sell",
+          "creditType": "trade-in"
+        }
+      ],
+      "buySubtotal": 1000,
+      "sellCredit": 200,
+      "payableAmount": 800,
+      "shippingCharge": 50,
+      "status": "Completed",
+      "shippingStatus": "shipped",
+      "trackingNumber": "TRK123456789",
+      "shippingCarrier": "blue-dart",
+      "shippingAddress": {
+        "fullName": "John Doe",
+        "addressLine1": "123 Main St",
+        "city": "Mumbai",
+        "state": "Maharashtra",
+        "pincode": "400001"
+      },
+      "createdAt": "2026-05-13T10:00:00.000Z",
+      "updatedAt": "2026-05-13T12:00:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+#### 2. Get Order By ID
+**Endpoint:** `GET /api/users/trade-orders/:id`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Description:** Fetch detailed information about a specific order.
+
+**URL Parameters:**
+```
+id: <order_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "_id": "507f1f77bcf86cd799439051",
+    "tradeOrderId": "TO-20260513-001",
+    "buyItems": [...],
+    "sellItems": [...],
+    "buySubtotal": 1000,
+    "sellCredit": 200,
+    "payableAmount": 800,
+    "shippingCharge": 50,
+    "status": "Completed",
+    "shippingStatus": "shipped",
+    "trackingNumber": "TRK123456789",
+    "shippingAddress": {...},
+    "createdAt": "2026-05-13T10:00:00.000Z"
+  }
+}
+```
+
+---
+
+### Shipping & Tracking APIs
+
+#### 1. Get Shipment Tracking Details
+**Endpoint:** `GET /api/users/trade-orders/:orderId/shipping/track`
+
+**Authentication:** Required (JWT Token)
+**Role:** student, user
+
+**Description:** Get real-time tracking information and shipping history for an order.
+
+**URL Parameters:**
+```
+orderId: <order_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "tradeOrderId": "TO-20260513-001",
+    "shippingStatus": "in_transit",
+    "trackingNumber": "TRK123456789",
+    "shippingCarrier": "blue-dart",
+    "shippedAt": "2026-05-13T14:00:00.000Z",
+    "estimatedDeliveryDate": "2026-05-16T18:00:00.000Z",
+    "actualDeliveryDate": null,
+    "shippingAddress": {
+      "fullName": "John Doe",
+      "phone": "9876543210",
+      "addressLine1": "123 Main St",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pincode": "400001"
+    },
+    "timeline": [
+      {
+        "status": "pending",
+        "timestamp": "2026-05-13T10:00:00.000Z",
+        "description": "Order placed",
+        "location": "Mumbai"
+      },
+      {
+        "status": "processing",
+        "timestamp": "2026-05-13T12:00:00.000Z",
+        "description": "Shipment processing started",
+        "location": "Mumbai Warehouse"
+      },
+      {
+        "status": "shipped",
+        "timestamp": "2026-05-13T14:00:00.000Z",
+        "description": "Package shipped",
+        "location": "Mumbai"
+      },
+      {
+        "status": "in_transit",
+        "timestamp": "2026-05-14T10:00:00.000Z",
+        "description": "Out for delivery in transit",
+        "location": "Delhi"
+      }
+    ]
+  }
+}
+```
+
+**Shipping Status Values:**
+- `pending` - Order placed, awaiting processing
+- `processing` - Preparing shipment
+- `shipped` - Package has been picked up
+- `in_transit` - Package is on its way
+- `delivered` - Package delivered successfully
+- `cancelled` - Shipment cancelled
+
+---
+
+### Admin Shipping Management APIs
+
+#### 1. Initiate Shipping for Order
+**Endpoint:** `POST /api/admin/orders/:orderId/shipping/initiate`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Initiate shipping process for a completed order. Sets shipping status to 'processing'.
+
+**URL Parameters:**
+```
+orderId: <order_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "shippingCarrier": "blue-dart",
+  "trackingNumber": "TRK123456789",
+  "estimatedDeliveryDate": "2026-05-16T18:00:00.000Z",
+  "notes": "Priority shipment"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Shipping initiated successfully",
+  "data": {
+    "tradeOrderId": "TO-20260513-001",
+    "shippingStatus": "processing",
+    "trackingNumber": "TRK123456789",
+    "shippingCarrier": "blue-dart",
+    "estimatedDeliveryDate": "2026-05-16T18:00:00.000Z",
+    "shippingTimeline": [
+      {
+        "status": "processing",
+        "timestamp": "2026-05-13T12:00:00.000Z",
+        "description": "Priority shipment",
+        "location": ""
+      }
+    ]
+  }
+}
+```
+
+---
+
+#### 2. Update Shipping Status
+**Endpoint:** `PATCH /api/admin/orders/:orderId/shipping/status`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Update the shipping status and add tracking timeline events.
+
+**URL Parameters:**
+```
+orderId: <order_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "shippingStatus": "shipped",
+  "location": "Mumbai Warehouse",
+  "description": "Package picked up and shipped"
+}
+```
+
+**Allowed Status Values:**
+- `pending` - Initial status
+- `processing` - Preparing for shipment
+- `shipped` - Package shipped
+- `in_transit` - Package in transit
+- `delivered` - Package delivered (automatically sets actualDeliveryDate)
+- `cancelled` - Shipment cancelled
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Shipping status updated successfully",
+  "data": {
+    "tradeOrderId": "TO-20260513-001",
+    "shippingStatus": "shipped",
+    "shippedAt": "2026-05-13T14:00:00.000Z",
+    "shippingTimeline": [
+      {
+        "status": "processing",
+        "timestamp": "2026-05-13T12:00:00.000Z",
+        "description": "Shipment processing started"
+      },
+      {
+        "status": "shipped",
+        "timestamp": "2026-05-13T14:00:00.000Z",
+        "description": "Package picked up and shipped",
+        "location": "Mumbai Warehouse"
+      }
+    ]
+  }
+}
+```
+
+---
+
+#### 3. Get All Orders with Shipping Status
+**Endpoint:** `GET /api/admin/orders/shipping/all`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Fetch all orders with shipping information, with filtering and pagination.
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+shippingStatus: <string> (optional, values: pending, processing, shipped, in_transit, delivered, cancelled)
+search: <string> (optional, search by tradeOrderId, fullName, or trackingNumber)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "tradeOrderId": "TO-20260513-001",
+      "shippingStatus": "in_transit",
+      "trackingNumber": "TRK123456789",
+      "shippingCarrier": "blue-dart",
+      "estimatedDeliveryDate": "2026-05-16T18:00:00.000Z",
+      "actualDeliveryDate": null,
+      "studentName": "John Doe",
+      "studentEmail": "john@example.com",
+      "buySubtotal": 1000,
+      "payableAmount": 800,
+      "createdAt": "2026-05-13T10:00:00.000Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 25,
+    "totalPages": 3
   }
 }
 ```

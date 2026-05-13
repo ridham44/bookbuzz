@@ -160,6 +160,58 @@ const tradeOrderSchema = new mongoose.Schema(
             country: { type: String, trim: true },
             pincode: { type: String, trim: true },
         },
+        // Shipping Status Management
+        shippingStatus: {
+            type: String,
+            enum: ['pending', 'processing', 'shipped', 'in_transit', 'delivered', 'cancelled'],
+            default: 'pending',
+        },
+        trackingNumber: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        shippingCarrier: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        estimatedDeliveryDate: {
+            type: Date,
+            default: null,
+        },
+        actualDeliveryDate: {
+            type: Date,
+            default: null,
+        },
+        shippedAt: {
+            type: Date,
+            default: null,
+        },
+        // Shipping History/Timeline
+        shippingTimeline: [
+            {
+                status: {
+                    type: String,
+                    enum: ['pending', 'processing', 'shipped', 'in_transit', 'delivered', 'cancelled'],
+                    required: true,
+                },
+                timestamp: {
+                    type: Date,
+                    default: () => new Date(),
+                },
+                description: {
+                    type: String,
+                    trim: true,
+                    default: '',
+                },
+                location: {
+                    type: String,
+                    trim: true,
+                    default: '',
+                },
+            },
+        ],
         deletedAt: {
             type: Date,
             default: null,
