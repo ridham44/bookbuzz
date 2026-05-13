@@ -4,6 +4,7 @@ const auth = require('../middleware/auth.middleware');
 const authorize = require('../middleware/authorize.middleware');
 const adminController = require('../controllers/admin.controller');
 const tradeOrderController = require('../controllers/tradeOrder.controller');
+const paymentMethodController = require('../controllers/paymentMethod.controller');
 const { registerValidation, loginValidation, changePasswordValidation } = require('../validation/admin.validation');
 
 router.get('/logs',adminController.getLogLoginList);
@@ -25,4 +26,10 @@ router.get('/students/:studentId/saved-books', auth, authorize('admin'), adminCo
 router.post('/orders/:orderId/shipping/initiate', auth, authorize('admin'), tradeOrderController.initiateShipping);
 router.patch('/orders/:orderId/shipping/status', auth, authorize('admin'), tradeOrderController.updateShippingStatus);
 router.get('/orders/shipping/all', auth, authorize('admin'), tradeOrderController.getAllOrdersWithShipping);
+
+// Payment Method Management (Admin)
+router.get('/payment-methods', auth, authorize('admin'), paymentMethodController.getAllPaymentMethods);
+router.patch('/payment-methods/:paymentMethodId/verify-bank', auth, authorize('admin'), paymentMethodController.verifyBankDetails);
+router.patch('/payment-methods/:paymentMethodId/verify-upi', auth, authorize('admin'), paymentMethodController.verifyUPI);
+
 module.exports = router;

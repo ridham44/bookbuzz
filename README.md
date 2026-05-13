@@ -4,7 +4,7 @@ Complete guide for all Student and User-related API endpoints in BookBuzz applic
 
 ## Pinned Admin APIs
 
-Use these endpoints for admin student-insight views and shipping management:
+Use these endpoints for admin student-insight views, shipping management, and payment verification:
 
 - `GET /api/admin/students/:studentId/orders`
 - `GET /api/admin/students/:studentId/cart`
@@ -18,6 +18,9 @@ Use these endpoints for admin student-insight views and shipping management:
 - `POST /api/admin/orders/:orderId/shipping/initiate` - Initiate shipping for order
 - `PATCH /api/admin/orders/:orderId/shipping/status` - Update shipping status
 - `GET /api/admin/orders/shipping/all` - Get all orders with shipping info
+- `GET /api/admin/payment-methods` - Get all student payment methods
+- `PATCH /api/admin/payment-methods/:paymentMethodId/verify-bank` - Verify bank details
+- `PATCH /api/admin/payment-methods/:paymentMethodId/verify-upi` - Verify UPI
 
 All of these endpoints require an admin token.
 
@@ -33,11 +36,14 @@ All of these endpoints require an admin token.
 5. [Shopping/Cart APIs](#shoppingcart-apis)
 6. [Student Books (Sell/Trade) APIs](#student-books-selltrade-apis)
 7. [Purchase APIs](#purchase-apis)
-8. [Order Management & Shipping APIs](#order-management--shipping-apis)
+8. [Payment Methods APIs](#payment-methods-apis)
+   - [Student Payment Methods APIs](#student-payment-methods-apis)
+   - [Admin Payment Verification APIs](#admin-payment-verification-apis)
+9. [Order Management & Shipping APIs](#order-management--shipping-apis)
    - [Student Order APIs](#student-order-apis)
    - [Shipping & Tracking APIs](#shipping--tracking-apis)
    - [Admin Shipping Management APIs](#admin-shipping-management-apis)
-9. [Error Responses](#error-responses)
+10. [Error Responses](#error-responses)
 
 ---
 
@@ -2940,6 +2946,408 @@ id: <purchase_id> (MongoDB ObjectId)
   "message": "Purchase deleted successfully",
   "data": {
     "_id": "507f1f77bcf86cd799439051"
+  }
+}
+```
+
+---
+
+## Payment Methods APIs
+
+Students can store and manage their bank details and UPI IDs for receiving refunds and payments.
+
+### Student Payment Methods APIs
+
+#### 1. Add Bank Details
+**Endpoint:** `POST /api/students/payment-methods/bank`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Add bank account details for payments and refunds.
+
+**Request Body:**
+```json
+{
+  "bankName": "State Bank of India",
+  "accountHolderName": "John Doe",
+  "accountNumber": "1234567890123456",
+  "ifscCode": "SBIN0001234",
+  "accountType": "savings",
+  "panNumber": "ABCDE1234F",
+  "notes": "Primary account"
+}
+```
+
+**Validation Rules:**
+- `bankName` - Required, minimum 3 characters
+- `accountHolderName` - Required, minimum 3 characters
+- `accountNumber` - Required, 9-18 digits
+- `ifscCode` - Required, 11 alphanumeric characters (case-insensitive)
+- `accountType` - Required, either "savings" or "current"
+- `panNumber` - Optional, 10 characters in PAN format
+- `notes` - Optional, up to 255 characters
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Bank details added successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "studentId": "507f1f77bcf86cd799439051",
+    "bankName": "State Bank of India",
+    "accountHolderName": "John Doe",
+    "accountNumber": "****7890",
+    "ifscCode": "SBIN0001234",
+    "accountType": "savings",
+    "bankVerified": false,
+    "bankVerifiedAt": null,
+    "upiId": "",
+    "upiVerified": false,
+    "preferredPaymentMethod": "none",
+    "isActive": false,
+    "panNumber": "AB****34F",
+    "createdAt": "2026-05-13T10:00:00.000Z",
+    "updatedAt": "2026-05-13T10:00:00.000Z"
+  }
+}
+```
+
+---
+
+#### 2. Update Bank Details
+**Endpoint:** `PUT /api/students/payment-methods/bank`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Update existing bank account details. All fields are optional.
+
+**Request Body:**
+```json
+{
+  "bankName": "HDFC Bank",
+  "accountNumber": "9876543210987654",
+  "ifscCode": "HDFC0001234",
+  "notes": "Updated primary account"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Bank details updated successfully",
+  "data": {...}
+}
+```
+
+---
+
+#### 3. Delete Bank Details
+**Endpoint:** `DELETE /api/students/payment-methods/bank`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Remove bank account details. If bank was the preferred payment method, preference will be reset.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Bank details deleted successfully",
+  "data": {...}
+}
+```
+
+---
+
+#### 4. Add UPI ID
+**Endpoint:** `POST /api/students/payment-methods/upi`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Add UPI ID for digital payments.
+
+**Request Body:**
+```json
+{
+  "upiId": "johndoe@okhdfcbank"
+}
+```
+
+**Validation Rules:**
+- `upiId` - Required, valid UPI format (username@bankname)
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "UPI ID added successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "studentId": "507f1f77bcf86cd799439051",
+    "bankName": "State Bank of India",
+    "accountHolderName": "John Doe",
+    "upiId": "johndoe@okhdfcbank",
+    "upiVerified": false,
+    "upiVerifiedAt": null,
+    "preferredPaymentMethod": "none",
+    "isActive": false,
+    "createdAt": "2026-05-13T10:00:00.000Z",
+    "updatedAt": "2026-05-13T10:00:00.000Z"
+  }
+}
+```
+
+---
+
+#### 5. Update UPI ID
+**Endpoint:** `PUT /api/students/payment-methods/upi`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Update UPI ID.
+
+**Request Body:**
+```json
+{
+  "upiId": "johndoe@icici"
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "UPI ID updated successfully",
+  "data": {...}
+}
+```
+
+---
+
+#### 6. Delete UPI ID
+**Endpoint:** `DELETE /api/students/payment-methods/upi`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Remove UPI ID. If UPI was the preferred payment method, preference will be reset.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "UPI deleted successfully",
+  "data": {...}
+}
+```
+
+---
+
+#### 7. Get Payment Methods
+**Endpoint:** `GET /api/students/payment-methods`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Retrieve all payment methods for the logged-in student.
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "studentId": "507f1f77bcf86cd799439051",
+    "bankName": "State Bank of India",
+    "accountHolderName": "John Doe",
+    "accountNumber": "****7890",
+    "ifscCode": "SBIN0001234",
+    "accountType": "savings",
+    "bankVerified": true,
+    "bankVerifiedAt": "2026-05-12T10:00:00.000Z",
+    "upiId": "johndoe@okhdfcbank",
+    "upiVerified": true,
+    "upiVerifiedAt": "2026-05-12T11:00:00.000Z",
+    "preferredPaymentMethod": "bank",
+    "isActive": true,
+    "panNumber": "AB****34F",
+    "documentType": "passbook",
+    "notes": "Primary account",
+    "createdAt": "2026-05-13T10:00:00.000Z",
+    "updatedAt": "2026-05-13T10:00:00.000Z"
+  }
+}
+```
+
+---
+
+#### 8. Set Preferred Payment Method
+**Endpoint:** `PATCH /api/students/payment-methods/preference`
+
+**Authentication:** Required (JWT Token)
+**Role:** student
+
+**Description:** Set the preferred payment method for receiving refunds and payments.
+
+**Request Body:**
+```json
+{
+  "preferredPaymentMethod": "bank"
+}
+```
+
+**Allowed Values:**
+- `bank` - Use bank transfer for payments
+- `upi` - Use UPI for payments
+- `none` - No preference set
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Preferred payment method set successfully",
+  "data": {
+    "preferredPaymentMethod": "bank",
+    "isActive": true,
+    ...
+  }
+}
+```
+
+**Error Response (400):**
+```json
+{
+  "success": false,
+  "message": "Bank details not added yet"
+}
+```
+
+---
+
+### Admin Payment Verification APIs
+
+#### 1. Get All Payment Methods
+**Endpoint:** `GET /api/admin/payment-methods`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Get all student payment methods with filtering and pagination.
+
+**Query Parameters:**
+```
+page: <number> (optional, default: 1)
+limit: <number> (optional, default: 10)
+verified: <string> (optional, values: true, false - filter by verification status)
+search: <string> (optional, search by account holder name, UPI ID, or bank name)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "507f1f77bcf86cd799439011",
+      "studentId": "507f1f77bcf86cd799439051",
+      "bankName": "State Bank of India",
+      "accountHolderName": "John Doe",
+      "accountNumber": "****7890",
+      "ifscCode": "SBIN0001234",
+      "accountType": "savings",
+      "bankVerified": true,
+      "bankVerifiedAt": "2026-05-12T10:00:00.000Z",
+      "upiId": "johndoe@okhdfcbank",
+      "upiVerified": true,
+      "upiVerifiedAt": "2026-05-12T11:00:00.000Z",
+      "preferredPaymentMethod": "bank",
+      "isActive": true
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 150,
+    "totalPages": 15
+  }
+}
+```
+
+---
+
+#### 2. Verify Bank Details
+**Endpoint:** `PATCH /api/admin/payment-methods/:paymentMethodId/verify-bank`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Verify or unverify student's bank details.
+
+**URL Parameters:**
+```
+paymentMethodId: <payment_method_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "verified": true
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "Bank details verified successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "bankVerified": true,
+    "bankVerifiedAt": "2026-05-13T10:00:00.000Z",
+    ...
+  }
+}
+```
+
+---
+
+#### 3. Verify UPI
+**Endpoint:** `PATCH /api/admin/payment-methods/:paymentMethodId/verify-upi`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Verify or unverify student's UPI ID.
+
+**URL Parameters:**
+```
+paymentMethodId: <payment_method_id> (MongoDB ObjectId)
+```
+
+**Request Body:**
+```json
+{
+  "verified": true
+}
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "message": "UPI verified successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439011",
+    "upiVerified": true,
+    "upiVerifiedAt": "2026-05-13T10:00:00.000Z",
+    ...
   }
 }
 ```
