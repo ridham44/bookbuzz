@@ -163,7 +163,7 @@ const tradeOrderSchema = new mongoose.Schema(
         // Shipping Status Management
         shippingStatus: {
             type: String,
-            enum: ['pending', 'processing', 'shipped', 'in_transit', 'delivered', 'cancelled'],
+            enum: ['pending', 'processing', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'cancelled'],
             default: 'pending',
         },
         trackingNumber: {
@@ -193,7 +193,7 @@ const tradeOrderSchema = new mongoose.Schema(
             {
                 status: {
                     type: String,
-                    enum: ['pending', 'processing', 'shipped', 'in_transit', 'delivered', 'cancelled'],
+                    enum: ['pending', 'processing', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'cancelled'],
                     required: true,
                 },
                 timestamp: {

@@ -25,6 +25,7 @@ router.get('/students/:studentId/saved-books', auth, authorize('admin'), adminCo
 // Shipping Management (Admin)
 router.post('/orders/:orderId/shipping/initiate', auth, authorize('admin'), tradeOrderController.initiateShipping);
 router.patch('/orders/:orderId/shipping/status', auth, authorize('admin'), tradeOrderController.updateShippingStatus);
+router.get('/orders/:orderId/shipping/track', auth, authorize('admin'), tradeOrderController.getShippingTrackingAdmin);
 router.get('/orders/shipping/all', auth, authorize('admin'), tradeOrderController.getAllOrdersWithShipping);
 
 // Payment Method Management (Admin)

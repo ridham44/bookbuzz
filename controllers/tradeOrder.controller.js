@@ -189,6 +189,18 @@ exports.getOrderById = async (req, res) => {
     }
 };
 
+const formatShippingTrackingData = (order) => ({
+    tradeOrderId: order.tradeOrderId,
+    shippingStatus: order.shippingStatus,
+    trackingNumber: order.trackingNumber,
+    shippingCarrier: order.shippingCarrier,
+    shippedAt: order.shippedAt,
+    estimatedDeliveryDate: order.estimatedDeliveryDate,
+    actualDeliveryDate: order.actualDeliveryDate,
+    shippingAddress: order.shippingAddress || null,
+    timeline: (order.shippingTimeline || []).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)),
+});
+
 // Initiate shipping for an order (Admin)
 exports.initiateShipping = async (req, res) => {
     try {
@@ -238,7 +250,7 @@ exports.updateShippingStatus = async (req, res) => {
         const { orderId } = req.params;
         const { shippingStatus, location, description } = req.body;
 
-        const validStatuses = ['pending', 'processing', 'shipped', 'in_transit', 'delivered', 'cancelled'];
+        const validStatuses = ['pending', 'processing', 'shipped', 'in_transit', 'out_for_delivery', 'delivered', 'cancelled'];
         if (!validStatuses.includes(shippingStatus)) {
             return res.status(status.BadRequest).json({ 
                 success: false, 
@@ -295,21 +307,36 @@ exports.getShippingTracking = async (req, res) => {
             return res.status(status.NotFound).json({ success: false, message: 'Order not found' });
         }
 
-        const trackingData = {
-            tradeOrderId: order.tradeOrderId,
-            shippingStatus: order.shippingStatus,
-            trackingNumber: order.trackingNumber,
-            shippingCarrier: order.shippingCarrier,
-            shippedAt: order.shippedAt,
-            estimatedDeliveryDate: order.estimatedDeliveryDate,
-            actualDeliveryDate: order.actualDeliveryDate,
-            shippingAddress: order.shippingAddress,
-            timeline: order.shippingTimeline.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)),
-        };
-
         return res.status(status.OK).json({ 
             success: true, 
-            data: trackingData 
+            data: formatShippingTrackingData(order) 
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({ success: false, message: error.message });
+    }
+};
+
+// Get shipment tracking details (Admin)
+exports.getShippingTrackingAdmin = async (req, res) => {
+    try {
+        const { orderId } = req.params;
+
+        const order = await TradeOrder.findOne({ _id: orderId, deletedAt: null })
+            .populate('studentId', 'fullName name email phone')
+            .populate('addressId', 'label fullName phone addressLine1 addressLine2 city state country pincode isDefault');
+
+        if (!order) {
+            return res.status(status.NotFound).json({ success: false, message: 'Order not found' });
+        }
+
+        const formattedOrder = await formatTradeOrderResponse(order);
+
+        return res.status(status.OK).json({
+            success: true,
+            data: {
+                ...formattedOrder,
+                shippingDetails: formatShippingTrackingData(order),
+            },
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({ success: false, message: error.message });

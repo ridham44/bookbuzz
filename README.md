@@ -17,6 +17,7 @@ Use these endpoints for admin student-insight views, shipping management, and pa
 - `PATCH /api/admin/orders/:id/exchange-status`
 - `POST /api/admin/orders/:orderId/shipping/initiate` - Initiate shipping for order
 - `PATCH /api/admin/orders/:orderId/shipping/status` - Update shipping status
+- `GET /api/admin/orders/:orderId/shipping/track` - Get one order's shipping tracking details
 - `GET /api/admin/orders/shipping/all` - Get all orders with shipping info
 - `GET /api/admin/payment-methods` - Get all student payment methods
 - `PATCH /api/admin/payment-methods/:paymentMethodId/verify-bank` - Verify bank details
@@ -3530,12 +3531,18 @@ orderId: <order_id> (MongoDB ObjectId)
 - `processing` - Preparing shipment
 - `shipped` - Package has been picked up
 - `in_transit` - Package is on its way
+- `out_for_delivery` - Package is out for final delivery
 - `delivered` - Package delivered successfully
 - `cancelled` - Shipment cancelled
 
 ---
 
 ### Admin Shipping Management APIs
+
+Shipping is a 3-step admin flow:
+1. Initiate shipping for a completed order.
+2. Update the shipping status as the parcel moves.
+3. Open the tracking endpoint to view the full shipping record and timeline.
 
 #### 1. Initiate Shipping for Order
 **Endpoint:** `POST /api/admin/orders/:orderId/shipping/initiate`
@@ -3559,6 +3566,11 @@ orderId: <order_id> (MongoDB ObjectId)
   "notes": "Priority shipment"
 }
 ```
+
+**Behavior:**
+- Sets `shippingStatus` to `processing`.
+- Stores the carrier, tracking number, and estimated delivery date.
+- Adds the first timeline entry.
 
 **Success Response (200):**
 ```json
@@ -3607,11 +3619,18 @@ orderId: <order_id> (MongoDB ObjectId)
 }
 ```
 
+**Behavior:**
+- Accepts `pending`, `processing`, `shipped`, `in_transit`, `delivered`, or `cancelled`.
+- Adds a timeline event for each update.
+- Automatically sets `shippedAt` when status becomes `shipped`.
+- Automatically sets `actualDeliveryDate` when status becomes `delivered`.
+
 **Allowed Status Values:**
 - `pending` - Initial status
 - `processing` - Preparing for shipment
 - `shipped` - Package shipped
 - `in_transit` - Package in transit
+- `out_for_delivery` - Package out for final delivery
 - `delivered` - Package delivered (automatically sets actualDeliveryDate)
 - `cancelled` - Shipment cancelled
 
@@ -3643,7 +3662,60 @@ orderId: <order_id> (MongoDB ObjectId)
 
 ---
 
-#### 3. Get All Orders with Shipping Status
+#### 3. Get Shipping Details By Order
+**Endpoint:** `GET /api/admin/orders/:orderId/shipping/track`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** View a single order's shipping details, current status, tracking number, and timeline.
+
+**URL Parameters:**
+```
+orderId: <order_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "tradeOrderId": "TO-20260513-001",
+    "shippingStatus": "in_transit",
+    "trackingNumber": "TRK123456789",
+    "shippingCarrier": "blue-dart",
+    "shippedAt": "2026-05-13T14:00:00.000Z",
+    "estimatedDeliveryDate": "2026-05-16T18:00:00.000Z",
+    "actualDeliveryDate": null,
+    "shippingAddress": {
+      "fullName": "John Doe",
+      "phone": "9876543210",
+      "addressLine1": "123 Main St",
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "pincode": "400001"
+    },
+    "timeline": [
+      {
+        "status": "processing",
+        "timestamp": "2026-05-13T12:00:00.000Z",
+        "description": "Shipment processing started",
+        "location": ""
+      },
+      {
+        "status": "shipped",
+        "timestamp": "2026-05-13T14:00:00.000Z",
+        "description": "Package picked up and shipped",
+        "location": "Mumbai Warehouse"
+      }
+    ]
+  }
+}
+```
+
+---
+
+#### 4. Get All Orders with Shipping Status
 **Endpoint:** `GET /api/admin/orders/shipping/all`
 
 **Authentication:** Required (JWT Token)
@@ -3686,6 +3758,10 @@ search: <string> (optional, search by tradeOrderId, fullName, or trackingNumber)
   }
 }
 ```
+
+**Use Case:**
+- Use this endpoint for the admin shipping dashboard, filters, and pagination.
+- Use `GET /api/admin/orders/:orderId/shipping/track` when you need one order's full tracking history.
 
 ---
 
