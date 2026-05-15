@@ -985,7 +985,8 @@ search: <string> (optional, search by name or email)
       "email": "john@example.com",
       "phone": "9876543210",
       "role": "student",
-      "status": "Active"
+      "status": "Active",
+      "orderCount": 3
     },
     {
       "_id": "507f1f77bcf86cd799439012",
@@ -993,7 +994,8 @@ search: <string> (optional, search by name or email)
       "email": "jane@example.com",
       "phone": "9876543211",
       "role": "student",
-      "status": "Active"
+      "status": "Active",
+      "orderCount": 0
     }
   ],
   "pagination": {

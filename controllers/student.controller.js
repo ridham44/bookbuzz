@@ -11,6 +11,7 @@ const { sendOtp, resendOtp, verifyOtp, generateToken } = require('./otp.controll
 const uploadToImagekit = require('../utils/uploadToImagekit');
 const { getStudentImageUrl } = require('../utils/imageUrl');
 const LogLogin = require('../models/session.model');
+const TradeOrder = require('../models/tradeOrder.model');
 
 exports.sendRegisterOtp = async (req, res) => {
     try {
@@ -541,9 +542,25 @@ exports.getStudents = async (req, res) => {
             currentLimit = limitNumber;
         }
         const students = await query;
+
+        // Fetch order counts for all students in the current page/result set
+        const studentIds = students.map((s) => s._id);
+        let orderCountMap = {};
+        if (studentIds.length > 0) {
+            const counts = await TradeOrder.aggregate([
+                { $match: { studentId: { $in: studentIds }, deletedAt: null } },
+                { $group: { _id: '$studentId', count: { $sum: 1 } } },
+            ]);
+
+            counts.forEach((c) => {
+                orderCountMap[c._id.toString()] = c.count;
+            });
+        }
+
         const updatedStudents = students.map((student) => ({
             ...student.toObject(),
             profileImage: getStudentImageUrl(student.profileImage),
+            orderCount: orderCountMap[student._id.toString()] || 0,
         }));
 
         return res.status(status.OK).json({
