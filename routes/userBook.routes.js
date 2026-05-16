@@ -25,6 +25,7 @@ router.delete('/cart', auth, authorize('student'), cartController.clearCart);
 // Trade orders (order history)
 router.get('/trade-orders/my', auth, authorize('student', 'user'), tradeOrderController.getMyOrders);
 router.get('/trade-orders/:id', auth, authorize('student', 'user'), tradeOrderController.getOrderById);
+router.post('/trade-orders/:id/reorder', auth, authorize('student', 'user'), tradeOrderController.reorderOrder);
 
 // Shipping & Tracking (Student)
 router.get('/trade-orders/:orderId/shipping/track', auth, authorize('student', 'user','admin'), tradeOrderController.getShippingTracking);

@@ -1,4 +1,7 @@
+const mongoose = require('mongoose');
+
 const TradeOrder = require('../models/tradeOrder.model');
+const Cart = require('../models/cart.model');
 const Book = require('../models/book.model');
 const StudentBook = require('../models/studentBook.model');
 const status = require('../utils/statusCodes');
@@ -200,6 +203,146 @@ const formatShippingTrackingData = (order) => ({
     shippingAddress: order.shippingAddress || null,
     timeline: (order.shippingTimeline || []).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)),
 });
+
+const getOrCreateCart = async (studentId) => {
+    let cart = await Cart.findOne({ studentId });
+
+    if (!cart) {
+        cart = await Cart.create({ studentId, items: [] });
+    }
+
+    return cart;
+};
+
+exports.reorderOrder = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const studentId = req.user.id;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid order id',
+            });
+        }
+
+        const order = await TradeOrder.findOne({ _id: id, studentId, deletedAt: null });
+
+        if (!order) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Order not found',
+            });
+        }
+
+        const buyItems = Array.isArray(order.buyItems) ? order.buyItems : [];
+
+        if (!buyItems.length) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'This order has no buy items to reorder',
+            });
+        }
+
+        const cart = await getOrCreateCart(studentId);
+        const addedItems = [];
+
+        for (const item of buyItems) {
+            const bookId = item.bookId && item.bookId._id ? item.bookId._id : item.bookId;
+            const quantity = Number(item.quantity || 0);
+
+            if (!bookId || !mongoose.Types.ObjectId.isValid(bookId)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'Invalid book found in order',
+                });
+            }
+
+            if (!Number.isInteger(quantity) || quantity <= 0) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'Invalid quantity found in order',
+                });
+            }
+
+            const book = await Book.findOne({
+                _id: bookId,
+                deletedAt: null,
+                status: 'Active',
+            });
+
+            if (!book) {
+                return res.status(status.NotFound).json({
+                    success: false,
+                    message: `Book not found: ${item.title || 'Unknown book'}`,
+                });
+            }
+
+            if (book.stock < quantity) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `Only ${book.stock} units available for ${book.title}`,
+                });
+            }
+
+            const existingItem = cart.items.find(
+                (cartItem) =>
+                    String(cartItem.bookId) === String(book._id) &&
+                    (cartItem.itemType || 'buy') === 'buy' &&
+                    (cartItem.bookSource || 'book') === 'book',
+            );
+
+            if (existingItem) {
+                const nextQuantity = Number(existingItem.quantity || 0) + quantity;
+
+                if (nextQuantity > book.stock) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: `Only ${book.stock} units available for ${book.title}`,
+                    });
+                }
+
+                existingItem.quantity = nextQuantity;
+                existingItem.priceSnapshot = Number(book.sellingPrice || 0);
+            } else {
+                cart.items.push({
+                    itemType: 'buy',
+                    bookId: book._id,
+                    bookSource: 'book',
+                    quantity,
+                    priceSnapshot: Number(book.sellingPrice || 0),
+                    buybackPercentageSnapshot: Number(book.buybackPercentage || 0),
+                });
+            }
+
+            addedItems.push({
+                bookId: book._id,
+                title: book.title,
+                quantity,
+            });
+        }
+
+        await cart.save();
+
+        return res.status(status.OK).json({
+            success: true,
+            message: 'Order books added to cart successfully',
+            data: {
+                orderId: order.tradeOrderId,
+                cartId: cart._id,
+                addedItems,
+                skippedExchangeItems: Array.isArray(order.sellItems)
+                    ? order.sellItems.filter((item) => (item.bookSource || 'book') === 'student-book').length
+                    : 0,
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
 
 // Initiate shipping for an order (Admin)
 exports.initiateShipping = async (req, res) => {
