@@ -124,6 +124,40 @@ const tradeOrderSchema = new mongoose.Schema(
             trim: true,
             default: '',
         },
+        paymentMethod: {
+            type: String,
+            enum: ['none', 'razorpay'],
+            default: 'none',
+        },
+        paymentStatus: {
+            type: String,
+            enum: ['unpaid', 'pending', 'paid', 'failed'],
+            default: 'unpaid',
+        },
+        paymentAmount: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        razorpayOrderId: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        razorpayPaymentId: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        razorpaySignature: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        paymentCapturedAt: {
+            type: Date,
+            default: null,
+        },
         payableAmount: {
             type: Number,
             default: 0,

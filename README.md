@@ -42,6 +42,7 @@ All of these endpoints require an admin token.
    - [Admin Payment Verification APIs](#admin-payment-verification-apis)
 9. [Order Management & Shipping APIs](#order-management--shipping-apis)
    - [Student Order APIs](#student-order-apis)
+  - [Razorpay Payment Integration](#razorpay-payment-integration)
    - [Shipping & Tracking APIs](#shipping--tracking-apis)
    - [Admin Shipping Management APIs](#admin-shipping-management-apis)
 10. [Error Responses](#error-responses)
@@ -357,6 +358,92 @@ id: <university_id> (MongoDB ObjectId)
   }
 }
 ```
+
+  ---
+
+  ### 5D. Razorpay Payment Integration
+  **Environment Variables:**
+  ```
+  RAZORPAY_KEY_ID=your_razorpay_key_id
+  RAZORPAY_KEY_SECRET=your_razorpay_key_secret
+  ```
+
+  **Description:** Use this flow to collect online payment for a completed cart checkout without changing the existing checkout API.
+
+  **Frontend Flow:**
+  1. Call `POST /api/users/cart/checkout` to create the trade order.
+  2. Read `tradeOrderId` and `payableAmount` from the checkout response.
+  3. Call `POST /api/users/trade-orders/:tradeOrderId/payment/razorpay/order` to create the Razorpay order.
+  4. Open Razorpay Checkout on the frontend with the returned `keyId`, `razorpayOrderId`, `amountInPaise`, and `currency`.
+  5. After payment success, call `POST /api/users/trade-orders/:tradeOrderId/payment/razorpay/verify` with `razorpayOrderId`, `razorpayPaymentId`, and `razorpaySignature`.
+  6. Use `GET /api/users/trade-orders/:id` or `GET /api/users/trade-orders/my` to show the updated payment status.
+
+  **Create Razorpay Order**
+  **Endpoint:** `POST /api/users/trade-orders/:tradeOrderId/payment/razorpay/order`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **URL Parameters:**
+  ```
+  tradeOrderId: <trade_order_id> (BookBuzz tradeOrderId, for example TRD-2026-0001)
+  ```
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "message": "Razorpay order created successfully",
+    "data": {
+      "keyId": "rzp_test_xxxxx",
+      "tradeOrderId": "TRD-2026-0001",
+      "tradeOrderMongoId": "64abc...",
+      "razorpayOrderId": "order_QWERTY123",
+      "amount": 2440,
+      "amountInPaise": 244000,
+      "currency": "INR",
+      "receipt": "TRD-2026-0001"
+    }
+  }
+  ```
+
+  **Verify Razorpay Payment**
+  **Endpoint:** `POST /api/users/trade-orders/:tradeOrderId/payment/razorpay/verify`
+
+  **Authentication:** Required (JWT Token)
+  **Role:** student, user
+
+  **Request Body:**
+  ```json
+  {
+    "razorpayOrderId": "order_QWERTY123",
+    "razorpayPaymentId": "pay_QWERTY123",
+    "razorpaySignature": "generated_signature"
+  }
+  ```
+
+  **Success Response (200):**
+  ```json
+  {
+    "success": true,
+    "message": "Payment verified successfully",
+    "data": {
+      "tradeOrderId": "TRD-2026-0001",
+      "paymentStatus": "paid",
+      "paymentMethod": "razorpay",
+      "razorpayOrderId": "order_QWERTY123",
+      "razorpayPaymentId": "pay_QWERTY123",
+      "paymentCapturedAt": "2026-05-19T12:00:00.000Z",
+      "payableAmount": 2440
+    }
+  }
+  ```
+
+  **Frontend Notes:**
+  - Use `amountInPaise` directly in Razorpay Checkout.
+  - Keep `keyId` on the client side, but never expose `RAZORPAY_KEY_SECRET`.
+  - Save `tradeOrderId` locally until verification is complete.
+  - If the user closes the Razorpay modal, you can call the create-order endpoint again and reuse the same checkout flow.
 
 ---
 
@@ -5820,7 +5907,26 @@ curl -X POST http://localhost:5000/api/users/cart/checkout \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -d '{
     "shippingAddress": "123, Main Street, Mumbai 400001",
-    "paymentMethod": "Card"
+    "shippingCharge": 40
+  }'
+```
+
+**Step 4:** Create Razorpay Order
+```bash
+curl -X POST http://localhost:5000/api/users/trade-orders/TRD-2026-0001/payment/razorpay/order \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN"
+```
+
+**Step 5:** Verify Razorpay Payment
+```bash
+curl -X POST http://localhost:5000/api/users/trade-orders/TRD-2026-0001/payment/razorpay/verify \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -d '{
+    "razorpayOrderId": "order_QWERTY123",
+    "razorpayPaymentId": "pay_QWERTY123",
+    "razorpaySignature": "generated_signature"
   }'
 ```
 

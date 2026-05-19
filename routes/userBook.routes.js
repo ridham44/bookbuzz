@@ -6,6 +6,7 @@ const cartController = require('../controllers/userCart.controller');
 const savedBookController = require('../controllers/savedBook.controller');
 const tradeOrderController = require('../controllers/tradeOrder.controller');
 const addressController = require('../controllers/address.controller');
+const razorpayController = require('../controllers/razorpay.controller');
 
 const router = express.Router();
 
@@ -26,6 +27,8 @@ router.delete('/cart', auth, authorize('student'), cartController.clearCart);
 router.get('/trade-orders/my', auth, authorize('student', 'user'), tradeOrderController.getMyOrders);
 router.get('/trade-orders/:id', auth, authorize('student', 'user'), tradeOrderController.getOrderById);
 router.post('/trade-orders/:id/reorder', auth, authorize('student', 'user'), tradeOrderController.reorderOrder);
+router.post('/trade-orders/:tradeOrderId/payment/razorpay/order', auth, authorize('student', 'user'), razorpayController.createRazorpayOrder);
+router.post('/trade-orders/:tradeOrderId/payment/razorpay/verify', auth, authorize('student', 'user'), razorpayController.verifyRazorpayPayment);
 
 // Shipping & Tracking (Student)
 router.get('/trade-orders/:orderId/shipping/track', auth, authorize('student', 'user','admin'), tradeOrderController.getShippingTracking);
