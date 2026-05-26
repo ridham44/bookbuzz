@@ -70,6 +70,41 @@ exports.validateCreateAdminStudentBookBundle = (req, res, next) => {
         }
 
         req.body.bookIds = normalizedBookIds;
+        // Optional academicDistribution validation: must be an array or JSON array string of { branchId, semesters }
+        if (req.body.academicDistribution !== undefined) {
+            const raw = req.body.academicDistribution;
+            let parsed = raw;
+            if (typeof parsed === 'string') {
+                try {
+                    parsed = JSON.parse(parsed);
+                } catch (err) {
+                    return res.status(status.BadRequest).json({ success: false, message: 'academicDistribution must be a valid JSON array' });
+                }
+            }
+
+            if (!Array.isArray(parsed)) {
+                return res.status(status.BadRequest).json({ success: false, message: 'academicDistribution must be an array' });
+            }
+
+            const normalized = parsed.map((item) => {
+                return {
+                    universityId: item.universityId,
+                    collegeId: item.collegeId,
+                    departmentId: item.departmentId,
+                    branchId: item.branchId,
+                    semesters: Array.isArray(item.semesters) ? item.semesters.map((s) => Number(s)).filter((n) => !Number.isNaN(n) && n >= 1) : [],
+                };
+            });
+
+            // basic duplicate branchId check
+            const branchIds = normalized.map((i) => String(i.branchId));
+            const unique = new Set(branchIds);
+            if (unique.size !== branchIds.length) {
+                return res.status(status.BadRequest).json({ success: false, message: 'Duplicate branchId in academicDistribution' });
+            }
+
+            req.body.academicDistribution = normalized;
+        }
         return next();
     } catch (error) {
         return res.status(status.InternalServerError).json({

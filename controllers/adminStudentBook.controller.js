@@ -2,6 +2,10 @@ const mongoose = require("mongoose");
 const Book = require('../models/book.model');
 const StudentBook = require("../models/studentBook.model");
 const StudentBookBundle = require("../models/studentBookBundle.model");
+const Branch = require('../models/branch.model');
+const Department = require('../models/department.model');
+const College = require('../models/college.model');
+const University = require('../models/university.model');
 const Notification = require("../models/notification.model");
 const status = require("../utils/statusCodes");
 const { getImagekitUrl } = require("../utils/imageUrl");
@@ -133,6 +137,7 @@ const buildBundleResponse = (bundle, books = []) => {
     bundleOriginalPrice: Number(bundle.bundleOriginalPrice || 0),
     bundleSellingPrice: Number(bundle.bundleSellingPrice || 0),
     title: bundle.title || null,
+    academicDistribution: bundle.academicDistribution || [],
     userBookStatus: bundle.userBookStatus,
     adminStatus: bundle.adminStatus,
     adminPricePercentage: bundle.adminPricePercentage,
@@ -386,6 +391,58 @@ exports.createAdminStudentBookBundle = async (req, res) => {
             });
         }
 
+        // Parse and validate optional academicDistribution (branchId + semesters)
+        let processedAcademicDistribution = [];
+        if (req.body.academicDistribution !== undefined && req.body.academicDistribution !== null && req.body.academicDistribution !== '') {
+          let parsedAcademic = req.body.academicDistribution;
+          if (typeof parsedAcademic === 'string') {
+            try {
+              parsedAcademic = JSON.parse(parsedAcademic);
+            } catch (err) {
+              return res.status(status.BadRequest).json({ success: false, message: 'academicDistribution must be a valid JSON array' });
+            }
+          }
+
+          if (!Array.isArray(parsedAcademic)) {
+            return res.status(status.BadRequest).json({ success: false, message: 'academicDistribution must be an array' });
+          }
+
+          const branchSet = new Set();
+          for (const item of parsedAcademic) {
+            if (!item || !item.branchId || !mongoose.Types.ObjectId.isValid(String(item.branchId))) {
+              return res.status(status.BadRequest).json({ success: false, message: 'Each academicDistribution item must include a valid branchId' });
+            }
+
+            if (branchSet.has(String(item.branchId))) {
+              return res.status(status.BadRequest).json({ success: false, message: 'Duplicate branchId in academicDistribution' });
+            }
+
+            const branch = await Branch.findById(item.branchId);
+            if (!branch) {
+              return res.status(status.BadRequest).json({ success: false, message: `Invalid branchId: ${item.branchId}` });
+            }
+
+            const department = branch.departmentId ? await Department.findById(branch.departmentId) : null;
+            const college = department && department.collegeId ? await College.findById(department.collegeId) : null;
+            const university = college && college.universityId ? await University.findById(college.universityId) : null;
+
+            const semesters = Array.isArray(item.semesters) ? item.semesters.map((s) => Number(s)).filter((n) => !Number.isNaN(n) && n >= 1) : [];
+            const invalidSem = semesters.some((sem) => sem < 1 || (branch.duration && sem > branch.duration));
+            if (invalidSem) {
+              return res.status(status.BadRequest).json({ success: false, message: `One or more semesters exceed branch duration (${branch.duration}) or are invalid` });
+            }
+
+            branchSet.add(String(item.branchId));
+            processedAcademicDistribution.push({
+              universityId: university?._id || null,
+              collegeId: college?._id || null,
+              departmentId: department?._id || null,
+              branchId: branch._id,
+              semesters,
+            });
+          }
+        }
+
         const bundleOriginalPriceInput = req.body.bundleOriginalPrice ?? req.body.originalPrice;
         const bundleSellingPriceInput = req.body.bundleSellingPrice ?? req.body.sellingPrice;
         const bundleOriginalPrice = bundleOriginalPriceInput !== undefined && bundleOriginalPriceInput !== null && bundleOriginalPriceInput !== ''
@@ -404,6 +461,7 @@ exports.createAdminStudentBookBundle = async (req, res) => {
           bundleOriginalPrice,
           bundleSellingPrice,
             title,
+            academicDistribution: processedAcademicDistribution,
             userBookStatus: 'sell',
             adminStatus: 'accepted',
             adminPricePercentage: null,

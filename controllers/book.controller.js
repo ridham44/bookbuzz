@@ -36,12 +36,58 @@ const formatAdminBundle = (bundle) => ({
     bundleSellingPrice: bundle.bundleSellingPrice,
     totalBooks: Array.isArray(bundle.bookIds) ? bundle.bookIds.length : 0,
     bookIds: Array.isArray(bundle.bookIds) ? bundle.bookIds : [],
+    academicDistribution: bundle.academicDistribution || [],
     userBookStatus: bundle.userBookStatus,
     adminStatus: bundle.adminStatus,
     createdByAdminName: bundle.createdByAdminName,
     createdAt: bundle.createdAt,
     updatedAt: bundle.updatedAt,
 });
+
+const formatBundleWithAcademic = async (bundle) => {
+    const base = formatAdminBundle(bundle);
+
+    const academic = Array.isArray(bundle.academicDistribution) ? bundle.academicDistribution : [];
+    if (!academic.length) {
+        base.academicDistribution = [];
+        return base;
+    }
+
+    const branchIds = [...new Set(academic.map((d) => String(d.branchId)).filter(Boolean))];
+    const branches = await Branch.find({ _id: { $in: branchIds }, deletedAt: null });
+    const departmentIds = [...new Set(branches.map((b) => String(b.departmentId)).filter(Boolean))];
+    const departments = await Department.find({ _id: { $in: departmentIds }, deletedAt: null });
+    const collegeIds = [...new Set(departments.map((d) => String(d.collegeId)).filter(Boolean))];
+    const colleges = await College.find({ _id: { $in: collegeIds }, deletedAt: null });
+    const universityIds = [...new Set(colleges.map((c) => String(c.universityId)).filter(Boolean))];
+    const universities = await University.find({ _id: { $in: universityIds }, deletedAt: null });
+
+    const branchMap = new Map(branches.map((b) => [String(b._id), b]));
+    const deptMap = new Map(departments.map((d) => [String(d._id), d]));
+    const collegeMap = new Map(colleges.map((c) => [String(c._id), c]));
+    const uniMap = new Map(universities.map((u) => [String(u._id), u]));
+
+    base.academicDistribution = academic.map((dist) => {
+        const branch = branchMap.get(String(dist.branchId)) || {};
+        const department = deptMap.get(String(branch.departmentId)) || {};
+        const college = collegeMap.get(String(department.collegeId)) || {};
+        const university = uniMap.get(String(college.universityId)) || {};
+
+        return {
+            branchId: dist.branchId,
+            branchName: branch.name || null,
+            departmentId: department._id || null,
+            departmentName: department.name || null,
+            collegeId: college._id || null,
+            collegeName: college.name || null,
+            universityId: university._id || null,
+            universityName: university.name || null,
+            semesters: Array.isArray(dist.semesters) ? dist.semesters : [],
+        };
+    });
+
+    return base;
+};
 
 exports.createBook = async (req, res) => {
     try {
@@ -145,6 +191,7 @@ exports.getBooks = async (req, res) => {
             maxPrice,
             page,
             limit,
+            itemType,
             universityId,
             collegeId,
             departmentId,
@@ -251,6 +298,73 @@ exports.getBooks = async (req, res) => {
 
         const hasPagination = page && limit;
         const skip = hasPagination ? (Number(page) - 1) * Number(limit) : 0;
+
+        // Resolve branch ids for bundle filtering when academic filters are provided
+        let resolvedBranchIds = null;
+        if (universityId || collegeId || departmentId || branchId) {
+            let allowedDepartmentIds = null;
+
+            if (collegeId || universityId) {
+                let collegeIds = [];
+
+                if (collegeId) {
+                    collegeIds = [collegeId];
+                } else {
+                    const colleges = await College.find({ universityId, deletedAt: null }).select('_id');
+                    collegeIds = colleges.map((college) => college._id);
+                }
+
+                if (!collegeIds.length) {
+                    // no matching colleges -> no bundles or books
+                    if (itemType === 'bundle') {
+                        return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBundles: 0 } });
+                    }
+
+                    return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBooks: 0, totalBundles: 0, totalItems: 0 } });
+                }
+
+                const departments = await Department.find({ collegeId: { $in: collegeIds }, deletedAt: null }).select('_id');
+                allowedDepartmentIds = departments.map((department) => String(department._id));
+
+                if (!allowedDepartmentIds.length) {
+                    if (itemType === 'bundle') {
+                        return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBundles: 0 } });
+                    }
+
+                    return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBooks: 0, totalBundles: 0, totalItems: 0 } });
+                }
+            }
+
+            if (departmentId) {
+                if (allowedDepartmentIds) {
+                    if (!allowedDepartmentIds.includes(String(departmentId))) {
+                        if (itemType === 'bundle') {
+                            return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBundles: 0 } });
+                        }
+
+                        return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBooks: 0, totalBundles: 0, totalItems: 0 } });
+                    }
+                    allowedDepartmentIds = [String(departmentId)];
+                } else {
+                    allowedDepartmentIds = [String(departmentId)];
+                }
+            }
+
+            const branchFilter = { deletedAt: null };
+            if (branchId) branchFilter._id = branchId;
+            if (allowedDepartmentIds) branchFilter.departmentId = { $in: allowedDepartmentIds };
+
+            const branches = await Branch.find(branchFilter).select('_id');
+            resolvedBranchIds = branches.map((branch) => String(branch._id));
+
+            if (!resolvedBranchIds.length) {
+                if (itemType === 'bundle') {
+                    return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBundles: 0 } });
+                }
+
+                return res.status(status.OK).json({ success: true, data: [], bundles: [], pagination: null, meta: { totalBooks: 0, totalBundles: 0, totalItems: 0 } });
+            }
+        }
 
         const pipeline = [
             { $match: filter },
@@ -704,19 +818,85 @@ exports.getBooks = async (req, res) => {
             ...book,
             coverImage: getBookImageUrl(book.coverImage),
         }));
+        // If caller requested only books, return now
+        if (itemType === 'book') {
+            return res.status(status.OK).json({
+                success: true,
+                data: updatedBooks,
+                pagination: hasPagination
+                    ? {
+                          total,
+                          page: Number(page),
+                          limit: Number(limit),
+                      }
+                    : null,
+                meta: {
+                    ...meta,
+                    totalBooks: total,
+                },
+            });
+        }
 
-        const bundleFilter = { deletedAt: null, bundleType: 'admin' };
+        // Build bundle filter — default to admin bundles unless overridden.
+        // Allow optional `bundleType` and `status` query params to refine results.
+        const bundleFilter = { deletedAt: null };
+
+        if (req.query.bundleType) {
+            bundleFilter.bundleType = req.query.bundleType;
+        } else {
+            // default behavior: show admin bundles only
+            bundleFilter.bundleType = 'admin';
+        }
+
+        if (req.query.status) {
+            bundleFilter.status = req.query.status;
+        }
 
         if (search) {
             bundleFilter.title = { $regex: search, $options: 'i' };
         }
 
+        if (resolvedBranchIds && resolvedBranchIds.length) {
+            bundleFilter.academicDistribution = { $elemMatch: { branchId: { $in: resolvedBranchIds } } };
+        }
+
+        if (semester !== undefined && semester !== null && semester !== '') {
+            bundleFilter.academicDistribution = bundleFilter.academicDistribution || {};
+            bundleFilter.academicDistribution.$elemMatch = bundleFilter.academicDistribution.$elemMatch || {};
+            bundleFilter.academicDistribution.$elemMatch.semesters = Number(semester);
+        }
+
+        // If caller requested only bundles, paginate bundles if page/limit provided
+        if (itemType === 'bundle') {
+            const bundleTotal = await StudentBookBundle.countDocuments(bundleFilter);
+            const bundleQuery = StudentBookBundle.find(bundleFilter).sort({ createdAt: -1 });
+            if (hasPagination) bundleQuery.skip(skip).limit(Number(limit));
+            const bundles = await bundleQuery.exec();
+            const formattedBundles = await Promise.all(bundles.map((bundle) => formatBundleWithAcademic(bundle)));
+
+            return res.status(status.OK).json({
+                success: true,
+                bundles: formattedBundles,
+                pagination: hasPagination
+                    ? {
+                          total: bundleTotal,
+                          page: Number(page),
+                          limit: Number(limit),
+                      }
+                    : null,
+                meta: {
+                    totalBundles: bundleTotal,
+                },
+            });
+        }
+
+        // Default: return both books and bundles (bundles filtered to admin+active)
         const [bundleCount, bundles] = await Promise.all([
             StudentBookBundle.countDocuments(bundleFilter),
             StudentBookBundle.find(bundleFilter).sort({ createdAt: -1 }),
         ]);
 
-        const formattedBundles = bundles.map((bundle) => formatAdminBundle(bundle));
+        const formattedBundles = await Promise.all(bundles.map((bundle) => formatBundleWithAcademic(bundle)));
 
         return res.status(status.OK).json({
             success: true,

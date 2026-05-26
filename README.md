@@ -3009,6 +3009,9 @@ collegeId: <string> (optional, filters by college ObjectId)
 departmentId: <string> (optional, filters by department ObjectId)
 branchId: <string> (optional, filters by branch ObjectId)
 semester: <number> (optional, filters by academic semester)
+itemType: <string> (optional, values: book | bundle | all — default: all)
+bundleType: <string> (optional, values: admin | student — filters bundles when returned)
+status: <string> (optional, filters bundle status when `itemType=bundle`)
 ```
 
 **Filter Behavior:**
@@ -3016,6 +3019,8 @@ semester: <number> (optional, filters by academic semester)
 - Use `bookType=Old Book` to fetch used books and `bookType=New Book` to fetch new books.
 - `universityId`, `collegeId`, `departmentId`, and `branchId` are exact-match academic hierarchy filters.
 - `semester` matches books whose `academicDistribution.semesters` includes the given semester.
+ - `itemType` controls which items are returned: `book` returns only books, `bundle` returns only bundles, and `all` (or omitted) returns both books and bundles.
+ - When requesting bundles (`itemType=bundle` or `itemType=all`), you can narrow bundle results using `bundleType` (for example `admin`) and `status` (for example `active`).
 
 **Success Response (200):**
 ```json
@@ -3157,6 +3162,36 @@ id: <book_id> (MongoDB ObjectId)
   "bookId": "507f1f77bcf86cd799439011",
   "quantity": 1
 }
+```
+
+You can also add a bundle to the cart. Two supported ways:
+
+1) Provide `bundleId` and `quantity`:
+
+```json
+{
+  "bundleId": "60d5f9b2c2a3f84b1c8e4f11",
+  "quantity": 1
+}
+```
+
+2) Or provide the bundle id in `bookId` and set `bookSource` to `bundle`:
+
+```json
+{
+  "bookId": "60d5f9b2c2a3f84b1c8e4f11",
+  "bookSource": "bundle",
+  "quantity": 1
+}
+```
+
+cURL example (add bundle):
+
+```bash
+curl -X POST "https://api.example.com/api/users/cart" \
+  -H "Authorization: Bearer <TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"bundleId":"60d5f9b2c2a3f84b1c8e4f11","quantity":1}'
 ```
 
 **Success Response (200):**
@@ -4593,6 +4628,7 @@ Content-Type: multipart/form-data
 {
   "title": "Computer Science Semester Pack",
   "bookIds": "[\"507f1f77bcf86cd799439061\", \"507f1f77bcf86cd799439062\"]",
+  "academicDistribution": "[ { \"branchId\": \"<branchId>\", \"semesters\": [1,2] } ]",
   "bundleOriginalPrice": 1000,
   "bundleSellingPrice": 700,
   "bundleImage": <file>
@@ -4606,6 +4642,8 @@ Content-Type: multipart/form-data
 - Admin-created bundles are stored with `bundleType: "admin"`.
 - `bundleImage` is required and must be uploaded as a file.
 - `bundleOriginalPrice` and `bundleSellingPrice` are optional. If omitted, they are calculated from the selected books' original and selling prices.
+ - `academicDistribution` is optional. When provided it must be an array (or JSON string) of objects with `universityId`, `collegeId`, `departmentId`, `branchId` and optional `semesters` array. Only the IDs are stored on the bundle; branch IDs must be valid and semesters must be positive numbers not exceeding the branch duration.
+ - Note: All academic ID fields supplied in the request (for example, `universityId`, `collegeId`, `departmentId`, `branchId`, and `semesters`) are stored in the database as IDs only; academic names are not stored on the bundle.
 
 **Success Response (201):**
 ```json

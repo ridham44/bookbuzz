@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Cart = require("../models/cart.model");
 const Book = require("../models/book.model");
 const StudentBook = require("../models/studentBook.model");
+const StudentBookBundle = require("../models/studentBookBundle.model");
 const Student = require("../models/student.model");
 const TradeOrder = require("../models/tradeOrder.model");
 const Address = require("../models/address.model");
@@ -158,7 +159,11 @@ const formatCartResponse = (cartDoc) => {
         unitPrice = getBuybackUnitValue(book);
       }
     } else {
-      unitPrice = Number(item.priceSnapshot || book.sellingPrice || 0);
+      if (bookSource === 'bundle') {
+        unitPrice = Number(item.priceSnapshot || book.bundleSellingPrice || book.bundleOriginalPrice || 0);
+      } else {
+        unitPrice = Number(item.priceSnapshot || book.sellingPrice || 0);
+      }
     }
 
     // Get cover image based on book source
@@ -168,9 +173,22 @@ const formatCartResponse = (cartDoc) => {
       if (Array.isArray(book.images) && book.images.length > 0) {
         coverImage = getImagekitUrl(book.images[0]);
       }
+    } else if (bookSource === "bundle") {
+      // For bundles, use bundle image if present
+      coverImage = book.bundleImage ? getImagekitUrl(book.bundleImage) : getBookImageUrl(book.coverImage) || null;
     } else {
       // For regular books, use coverImage field
       coverImage = getBookImageUrl(book.coverImage) || null;
+    }
+
+    // If bundle, prepare included books list and compute bundle stock
+    let bundleBooks = [];
+    let bundleStock = 0;
+    if (bookSource === 'bundle' && Array.isArray(book.books)) {
+      bundleBooks = book.books.map((b) => buildBookDetails(b, b._id, 'book'));
+      if (bundleBooks.length) {
+        bundleStock = Math.min(...bundleBooks.map((b) => Number(b.stock || 0)));
+      }
     }
 
     return {
@@ -196,10 +214,14 @@ const formatCartResponse = (cartDoc) => {
       stock:
         bookSource === "student-book"
           ? Number(book.quantity || 0)
+          : bookSource === 'bundle'
+          ? Number(bundleStock)
           : Number(book.stock || 0),
       buybackPercentage: Number(
         item.buybackPercentageSnapshot || book.buybackPercentage || 0,
       ),
+      // For bundle items, include the list of books inside the bundle
+      ...(bookSource === 'bundle' ? { bundleBooks } : {}),
     };
   });
 
@@ -261,7 +283,7 @@ const populateCart = async (cartId) => {
 };
 
 const populateCartWithMixedSources = async (cart) => {
-  // Fetch books from both Book and StudentBook collections based on bookSource
+  // Fetch books from Book, StudentBook and StudentBookBundle collections based on bookSource
   if (!cart || !cart.items) {
     return cart;
   }
@@ -275,6 +297,18 @@ const populateCartWithMixedSources = async (cart) => {
         book = await StudentBook.findById(item.bookId).select(
           STUDENT_BOOK_POPULATE_FIELDS,
         );
+      } else if (bookSource === "bundle") {
+        const bundle = await StudentBookBundle.findById(item.bookId);
+        if (bundle) {
+          const books = await Book.find({
+            _id: { $in: bundle.bookIds || [] },
+            deletedAt: null,
+            status: 'Active',
+          }).select(CART_BOOK_POPULATE_FIELDS);
+
+          book = bundle.toObject ? bundle.toObject() : bundle;
+          book.books = books;
+        }
       } else {
         book = await Book.findById(item.bookId).select(
           CART_BOOK_POPULATE_FIELDS,
@@ -283,7 +317,7 @@ const populateCartWithMixedSources = async (cart) => {
 
       return {
         ...(item.toObject ? item.toObject() : item),
-        bookId: book || item.bookId, // If book not found, keep the original ID
+        bookId: book || item.bookId, // If not found, keep original ID
       };
     }),
   );
@@ -302,6 +336,9 @@ const getBookByIdAndSource = async (bookId, bookSource) => {
       adminStatus: "accepted",
     });
   }
+  if (bookSource === 'bundle') {
+    return StudentBookBundle.findOne({ _id: bookId, deletedAt: null });
+  }
   return Book.findOne({
     _id: bookId,
     deletedAt: null,
@@ -312,12 +349,13 @@ const getBookByIdAndSource = async (bookId, bookSource) => {
 const addItemToCart = async (req, res, itemType) => {
   try {
     const studentId = req.user.id;
-    const { bookId, quantity } = req.body;
+    const { bookId, bundleId, quantity, bookSource: bodyBookSource } = req.body;
 
-    if (!bookId || !mongoose.Types.ObjectId.isValid(bookId)) {
+    const targetId = bundleId || bookId;
+    if (!targetId || !mongoose.Types.ObjectId.isValid(targetId)) {
       return res.status(status.BadRequest).json({
         success: false,
-        message: "Valid bookId is required",
+        message: "Valid bookId or bundleId is required",
       });
     }
 
@@ -340,12 +378,38 @@ const addItemToCart = async (req, res, itemType) => {
     }
 
     let book;
-    let bookSource = "book";
+    let bookSource = bodyBookSource || "book";
+    const isBundle = Boolean(bundleId || bodyBookSource === 'bundle');
 
-    if (itemType === "sell") {
+    if (isBundle) {
+      // Handle bundle add
+      const bundle = await StudentBookBundle.findOne({ _id: targetId, deletedAt: null });
+      if (!bundle) {
+        return res.status(status.NotFound).json({ success: false, message: 'Bundle not found' });
+      }
+
+      // Check included books availability
+      const books = await Book.find({ _id: { $in: bundle.bookIds || [] }, deletedAt: null, status: 'Active' }).select(CART_BOOK_POPULATE_FIELDS);
+      if (!books.length || books.length !== (bundle.bookIds || []).length) {
+        return res.status(status.BadRequest).json({ success: false, message: 'One or more bundle books are unavailable' });
+      }
+
+      const minStock = Math.min(...books.map((b) => Number(b.stock || 0)));
+      if (itemType === 'buy') {
+        if (minStock <= 0) {
+          return res.status(status.BadRequest).json({ success: false, message: 'Bundle is out of stock' });
+        }
+        if (qty > minStock) {
+          return res.status(status.BadRequest).json({ success: false, message: `Only ${minStock} bundle units available` });
+        }
+      }
+
+      book = bundle;
+      bookSource = 'bundle';
+    } else if (itemType === "sell") {
       // For sell items, try StudentBook first (exchange listings), then fallback to Book (trade-in)
       book = await StudentBook.findOne({
-        _id: bookId,
+        _id: targetId,
         deletedAt: null,
         adminStatus: "accepted",
       });
@@ -354,7 +418,7 @@ const addItemToCart = async (req, res, itemType) => {
       } else {
         // Fallback to regular Book for trade-in
         book = await Book.findOne({
-          _id: bookId,
+          _id: targetId,
           deletedAt: null,
           status: "Active",
         });
@@ -362,7 +426,7 @@ const addItemToCart = async (req, res, itemType) => {
     } else {
       // For buy items, only look in Book collection
       book = await Book.findOne({
-        _id: bookId,
+        _id: targetId,
         deletedAt: null,
         status: "Active",
       });
@@ -374,11 +438,15 @@ const addItemToCart = async (req, res, itemType) => {
         message:
           itemType === "sell"
             ? "Exchange or trade-in book not found"
+            : isBundle
+            ? "Bundle not found"
             : "Book not found",
       });
     }
 
-    if (itemType === "buy") {
+    if (isBundle) {
+      // bundle validations already done above
+    } else if (itemType === "buy") {
       if (book.stock <= 0) {
         return res.status(status.BadRequest).json({
           success: false,
@@ -421,22 +489,29 @@ const addItemToCart = async (req, res, itemType) => {
     const cart = await getCartForStudent(studentId);
     const existingItemIndex = cart.items.findIndex(
       (item) =>
-        String(item.bookId) === String(bookId) &&
+        String(item.bookId) === String(targetId) &&
         (item.itemType || "buy") === itemType &&
         (item.bookSource || "book") === bookSource,
     );
 
-    const priceToSnapshot =
-      bookSource === "student-book"
-        ? Number(book.adminSuggestedPrice || book.estimatedEarningPrice || 0)
-        : Number(book.sellingPrice || 0);
+    const priceToSnapshot = isBundle
+      ? Number(book.bundleSellingPrice || book.bundleOriginalPrice || 0)
+      : bookSource === "student-book"
+      ? Number(book.adminSuggestedPrice || book.estimatedEarningPrice || 0)
+      : Number(book.sellingPrice || 0);
 
     if (existingItemIndex > -1) {
       const nextQuantity = cart.items[existingItemIndex].quantity + qty;
-      const maxQty =
-        bookSource === "student-book"
-          ? Number(book.quantity || 0)
-          : Number(book.stock || 0);
+      let maxQty;
+      if (isBundle) {
+        const books = await Book.find({ _id: { $in: book.bookIds || [] }, deletedAt: null, status: 'Active' }).select('stock');
+        maxQty = Math.min(...books.map((b) => Number(b.stock || 0)));
+      } else {
+        maxQty =
+          bookSource === "student-book"
+            ? Number(book.quantity || 0)
+            : Number(book.stock || 0);
+      }
 
       if (nextQuantity > maxQty) {
         return res.status(status.BadRequest).json({
@@ -457,12 +532,12 @@ const addItemToCart = async (req, res, itemType) => {
     } else {
       cart.items.push({
         itemType,
-        bookId,
+        bookId: targetId,
         bookSource,
         quantity: qty,
         priceSnapshot: priceToSnapshot,
         buybackPercentageSnapshot:
-          bookSource === "student-book"
+          bookSource === "student-book" || isBundle
             ? 0
             : Number(book.buybackPercentage || 0),
       });
@@ -474,8 +549,11 @@ const addItemToCart = async (req, res, itemType) => {
 
     return res.status(status.OK).json({
       success: true,
-      message:
-        itemType === "buy" ? "Book added to cart" : "Book added for trade-in",
+      message: isBundle
+        ? 'Bundle added to cart'
+        : itemType === "buy"
+        ? "Book added to cart"
+        : "Book added for trade-in",
       data: formatCartResponse(populatedCart),
     });
   } catch (error) {
@@ -543,10 +621,15 @@ const updateItemQuantity = async (req, res, itemType) => {
       });
     }
 
-    const maxQty =
-      bookSource === "student-book"
-        ? Number(book.quantity || 0)
-        : Number(book.stock || 0);
+    let maxQty;
+    if (bookSource === "student-book") {
+      maxQty = Number(book.quantity || 0);
+    } else if (bookSource === 'bundle') {
+      const books = await Book.find({ _id: { $in: book.bookIds || [] }, deletedAt: null, status: 'Active' }).select('stock');
+      maxQty = books.length ? Math.min(...books.map((b) => Number(b.stock || 0))) : 0;
+    } else {
+      maxQty = Number(book.stock || 0);
+    }
     if (qty > maxQty) {
       return res.status(status.BadRequest).json({
         success: false,
@@ -568,6 +651,8 @@ const updateItemQuantity = async (req, res, itemType) => {
     const priceToSnapshot =
       bookSource === "student-book"
         ? Number(book.adminSuggestedPrice || book.estimatedEarningPrice || 0)
+        : bookSource === 'bundle'
+        ? Number(book.bundleSellingPrice || book.bundleOriginalPrice || 0)
         : Number(book.sellingPrice || 0);
 
     const itemIndex = cart.items.indexOf(cartItem);

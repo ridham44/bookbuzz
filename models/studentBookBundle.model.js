@@ -72,6 +72,16 @@ const studentBookBundleSchema = new mongoose.Schema(
             trim: true,
             default: '',
         },
+        academicDistribution: [
+            {
+                universityId: mongoose.Schema.Types.ObjectId,
+                collegeId: mongoose.Schema.Types.ObjectId,
+                departmentId: mongoose.Schema.Types.ObjectId,
+                branchId: mongoose.Schema.Types.ObjectId,
+
+                semesters: [Number],
+            },
+        ],
         bookIds: [
             {
                 type: mongoose.Schema.Types.ObjectId,
@@ -83,6 +93,11 @@ const studentBookBundleSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+        status: {
+            type: String,
+            enum: ['active', 'inactive'],
+            default: 'active',
+        }
     },
     { timestamps: true },
 );
