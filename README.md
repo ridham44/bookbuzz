@@ -3003,7 +3003,19 @@ category: <string> (optional)
 priceMin: <number> (optional)
 priceMax: <number> (optional)
 search: <string> (optional)
+bookType: <string> (optional, values: Old Book, New Book)
+universityId: <string> (optional, filters by university ObjectId)
+collegeId: <string> (optional, filters by college ObjectId)
+departmentId: <string> (optional, filters by department ObjectId)
+branchId: <string> (optional, filters by branch ObjectId)
+semester: <number> (optional, filters by academic semester)
 ```
+
+**Filter Behavior:**
+- `bookType` applies an exact-match filter on the book's `bookType` field.
+- Use `bookType=Old Book` to fetch used books and `bookType=New Book` to fetch new books.
+- `universityId`, `collegeId`, `departmentId`, and `branchId` are exact-match academic hierarchy filters.
+- `semester` matches books whose `academicDistribution.semesters` includes the given semester.
 
 **Success Response (200):**
 ```json
@@ -4569,7 +4581,7 @@ limit: <number> (optional)
 **Authentication:** Required (JWT Token)
 **Role:** admin
 
-**Description:** Create an admin-managed bundle by selecting existing student-book records. The bundle stores the selected `bookIds` and is kept separate from student-created bundles.
+**Description:** Create an admin-managed bundle by selecting existing marketplace books. The bundle stores the selected `bookIds` and is kept separate from student-created bundles.
 
 **Headers:**
 ```
@@ -4581,16 +4593,19 @@ Content-Type: multipart/form-data
 {
   "title": "Computer Science Semester Pack",
   "bookIds": "[\"507f1f77bcf86cd799439061\", \"507f1f77bcf86cd799439062\"]",
+  "bundleOriginalPrice": 1000,
+  "bundleSellingPrice": 700,
   "bundleImage": <file>
 }
 ```
 
 **Rules:**
 - `bookIds` is required and must contain at least one valid MongoDB ObjectId.
-- All referenced books must exist and must not already belong to another bundle.
+- All referenced books must exist in the `Book` collection and must not already belong to another bundle.
 - `title` is optional.
 - Admin-created bundles are stored with `bundleType: "admin"`.
 - `bundleImage` is required and must be uploaded as a file.
+- `bundleOriginalPrice` and `bundleSellingPrice` are optional. If omitted, they are calculated from the selected books' original and selling prices.
 
 **Success Response (201):**
 ```json
@@ -4603,6 +4618,8 @@ Content-Type: multipart/form-data
     "createdByAdminId": "507f1f77bcf86cd799439900",
     "createdByAdminName": "Admin User",
     "bundleImage": "https://ik.imagekit.io/.../studentBookBundles/computer-science-semester-pack.jpg",
+    "bundleOriginalPrice": 1000,
+    "bundleSellingPrice": 700,
     "title": "Computer Science Semester Pack",
     "userBookStatus": "sell",
     "adminStatus": "accepted",
@@ -4615,9 +4632,11 @@ Content-Type: multipart/form-data
         "_id": "507f1f77bcf86cd799439061",
         "title": "Data Structures",
         "author": "Mark Allen",
+        "originalPrice": 450,
+        "sellingPrice": 350,
         "quantity": 1,
-        "estimatedEarningPrice": 150,
-        "totalPrice": 150,
+        "estimatedEarningPrice": 350,
+        "totalPrice": 350,
         "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
       }
     ],
@@ -4625,9 +4644,11 @@ Content-Type: multipart/form-data
       "totalBooks": 2,
       "totalQuantity": 3,
       "totalOriginalPrice": 1400,
-      "totalEstimatedEarningPrice": 350,
+      "totalEstimatedEarningPrice": 700,
       "exchangeEnabledBooks": 1,
-      "averageEstimatedEarningPrice": 116.67
+      "averageEstimatedEarningPrice": 233.33,
+      "totalSellingPrice": 700,
+      "averageSellingPrice": 233.33
     }
   }
 }

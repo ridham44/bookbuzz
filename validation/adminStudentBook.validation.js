@@ -2,7 +2,7 @@ const status = require('../utils/statusCodes');
 
 exports.validateCreateAdminStudentBookBundle = (req, res, next) => {
     try {
-        const { title, bookIds } = req.body;
+        const { title, bookIds, bundleOriginalPrice, bundleSellingPrice, originalPrice, sellingPrice } = req.body;
 
         if (!req.file) {
             return res.status(status.BadRequest).json({
@@ -16,6 +16,19 @@ exports.validateCreateAdminStudentBookBundle = (req, res, next) => {
                 success: false,
                 message: 'title must be a string',
             });
+        }
+
+        const priceValues = [bundleOriginalPrice, bundleSellingPrice, originalPrice, sellingPrice].filter(
+            (value) => value !== undefined && value !== null && value !== '',
+        );
+
+        for (const value of priceValues) {
+            if (isNaN(value) || Number(value) < 0) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'bundle prices must be valid positive numbers',
+                });
+            }
         }
 
         const parsedBookIds = Array.isArray(bookIds)

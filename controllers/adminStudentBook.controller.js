@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const Book = require('../models/book.model');
 const StudentBook = require("../models/studentBook.model");
 const StudentBookBundle = require("../models/studentBookBundle.model");
 const Notification = require("../models/notification.model");
@@ -39,6 +40,12 @@ const formatRelation = (relation) => {
 
 const formatBundleBook = (book) => {
   const bookObject = book.toObject ? book.toObject() : book;
+  const quantity = Number(bookObject.quantity || 1);
+  const originalPrice = Number(bookObject.originalPrice || 0);
+  const sellingPrice = Number(bookObject.sellingPrice ?? bookObject.estimatedEarningPrice ?? 0);
+  const effectiveUnitPrice = bookObject.estimatedEarningPrice !== undefined && bookObject.estimatedEarningPrice !== null
+    ? Number(bookObject.estimatedEarningPrice || 0)
+    : sellingPrice;
   const university =
     bookObject.university || formatRelation(bookObject.universityId);
   const college = bookObject.college || formatRelation(bookObject.collegeId);
@@ -51,6 +58,9 @@ const formatBundleBook = (book) => {
     images: Array.isArray(bookObject.images)
       ? bookObject.images.map((img) => getImagekitUrl(img))
       : [],
+    originalPrice,
+    sellingPrice,
+    estimatedEarningPrice: effectiveUnitPrice,
     university,
     college,
     branch: branchSource
@@ -68,9 +78,7 @@ const formatBundleBook = (book) => {
             : null,
         }
       : null,
-    totalPrice:
-      Number(bookObject.estimatedEarningPrice || 0) *
-      Number(bookObject.quantity || 0),
+    totalPrice: effectiveUnitPrice * quantity,
   };
 };
 
@@ -87,7 +95,7 @@ const calculateBundleSummary = (books = []) => {
   const totalEstimatedEarningPrice = books.reduce(
     (sum, book) =>
       sum +
-      Number(book.estimatedEarningPrice || 0) * Number(book.quantity || 0),
+      Number(book.estimatedEarningPrice || book.sellingPrice || 0) * Number(book.quantity || 0),
     0,
   );
   const exchangeEnabledBooks = books.filter(
@@ -99,8 +107,11 @@ const calculateBundleSummary = (books = []) => {
     totalQuantity,
     totalOriginalPrice,
     totalEstimatedEarningPrice,
+    totalSellingPrice: totalEstimatedEarningPrice,
     exchangeEnabledBooks,
     averageEstimatedEarningPrice:
+      totalQuantity > 0 ? totalEstimatedEarningPrice / totalQuantity : 0,
+    averageSellingPrice:
       totalQuantity > 0 ? totalEstimatedEarningPrice / totalQuantity : 0,
   };
 };
@@ -115,10 +126,12 @@ const buildBundleResponse = (bundle, books = []) => {
     userName: bundle.userId?.fullName || bundle.userId?.name || "",
     userEmail: bundle.userId?.email || "",
     userPhone: bundle.userId?.phone || "",
-        bundleType: bundle.bundleType || 'student',
-        createdByAdminId: bundle.createdByAdminId?._id || bundle.createdByAdminId || null,
-        createdByAdminName: bundle.createdByAdminName || '',
-        bundleImage: getImagekitUrl(bundle.bundleImage),
+    bundleType: bundle.bundleType || 'student',
+    createdByAdminId: bundle.createdByAdminId?._id || bundle.createdByAdminId || null,
+    createdByAdminName: bundle.createdByAdminName || '',
+    bundleImage: getImagekitUrl(bundle.bundleImage),
+    bundleOriginalPrice: Number(bundle.bundleOriginalPrice || 0),
+    bundleSellingPrice: Number(bundle.bundleSellingPrice || 0),
     title: bundle.title || null,
     userBookStatus: bundle.userBookStatus,
     adminStatus: bundle.adminStatus,
@@ -148,7 +161,7 @@ const normalizeAdminItemType = (value) => {
 };
 
 const getBundledBookIdSet = async () => {
-  const bundledBooks = await StudentBookBundle.find({ deletedAt: null }).select(
+  const bundledBooks = await StudentBookBundle.find({ deletedAt: null, bundleType: 'student' }).select(
     "bookIds",
   );
   const bundledBookIds = new Set();
@@ -174,6 +187,28 @@ const buildAdminBundleListItem = (bundle) => ({
   itemType: "bundle",
   ...buildBundleResponse(bundle, bundle.bookIds || []),
 });
+
+const loadBundleBooks = async (bundle) => {
+  const bundleBookIds = Array.isArray(bundle.bookIds)
+    ? bundle.bookIds.map((bookId) => String(bookId?._id || bookId)).filter(Boolean)
+    : [];
+
+  if (bundleBookIds.length === 0) {
+    return [];
+  }
+
+  if (bundle.bundleType === 'admin') {
+    const books = await Book.find({
+      _id: { $in: bundleBookIds },
+      deletedAt: null,
+    });
+
+    const booksById = new Map(books.map((book) => [String(book._id), book]));
+    return bundleBookIds.map((bookId) => booksById.get(String(bookId))).filter(Boolean);
+  }
+
+  return bundle.bookIds || [];
+};
 
 const paginateItems = (items, page, limit) => {
   const pageNumber = Number(page);
@@ -329,21 +364,10 @@ exports.createAdminStudentBookBundle = async (req, res) => {
             });
         }
 
-        const books = await StudentBook.find({
+        const books = await Book.find({
             _id: { $in: uniqueBookIds },
             deletedAt: null,
-        })
-            .populate('userId', 'fullName name email phone')
-            .populate('universityId', 'name')
-            .populate('collegeId', 'name')
-            .populate({
-                path: 'branchId',
-                select: 'name departmentId',
-                populate: {
-                    path: 'departmentId',
-                    select: 'name',
-                },
-            });
+        });
 
         if (books.length !== uniqueBookIds.length) {
             return res.status(status.NotFound).json({
@@ -362,12 +386,23 @@ exports.createAdminStudentBookBundle = async (req, res) => {
             });
         }
 
+        const bundleOriginalPriceInput = req.body.bundleOriginalPrice ?? req.body.originalPrice;
+        const bundleSellingPriceInput = req.body.bundleSellingPrice ?? req.body.sellingPrice;
+        const bundleOriginalPrice = bundleOriginalPriceInput !== undefined && bundleOriginalPriceInput !== null && bundleOriginalPriceInput !== ''
+          ? Number(bundleOriginalPriceInput)
+          : books.reduce((sum, book) => sum + Number(book.originalPrice || 0), 0);
+        const bundleSellingPrice = bundleSellingPriceInput !== undefined && bundleSellingPriceInput !== null && bundleSellingPriceInput !== ''
+          ? Number(bundleSellingPriceInput)
+          : books.reduce((sum, book) => sum + Number(book.sellingPrice || 0), 0);
+
         const createdBundle = await StudentBookBundle.create({
             userId: null,
             createdByAdminId: req.user.id,
             createdByAdminName: req.user.name || '',
             bundleType: 'admin',
             bundleImage: bundleImage.filePath,
+          bundleOriginalPrice,
+          bundleSellingPrice,
             title,
             userBookStatus: 'sell',
             adminStatus: 'accepted',
@@ -740,28 +775,6 @@ exports.getAllStudentBookBundlesForAdmin = async (req, res) => {
 
     let query = StudentBookBundle.find(filter)
       .populate("userId", "fullName name email phone")
-      .populate({
-        path: "bookIds",
-        match: { deletedAt: null },
-        populate: [
-          {
-            path: "universityId",
-            select: "name",
-          },
-          {
-            path: "collegeId",
-            select: "name",
-          },
-          {
-            path: "branchId",
-            select: "name departmentId",
-            populate: {
-              path: "departmentId",
-              select: "name",
-            },
-          },
-        ],
-      })
       .sort({ createdAt: -1 });
 
     let pagination = null;
@@ -782,9 +795,12 @@ exports.getAllStudentBookBundlesForAdmin = async (req, res) => {
     }
 
     const bundles = await query;
-    const bundleList = bundles.map((bundle) =>
-      buildAdminBundleListItem(bundle),
-    );
+    const bundleList = [];
+
+    for (const bundle of bundles) {
+      const books = await loadBundleBooks(bundle);
+      bundleList.push({ itemType: 'bundle', ...buildBundleResponse(bundle, books) });
+    }
 
     return res.status(status.OK).json({
       success: true,
@@ -845,34 +861,18 @@ exports.getAdminStudentInventory = async (req, res) => {
         .sort({ createdAt: -1 }),
       StudentBookBundle.find(bundleFilter)
         .populate("userId", "fullName name email phone")
-        .populate({
-          path: "bookIds",
-          match: { deletedAt: null },
-          populate: [
-            {
-              path: "universityId",
-              select: "name",
-            },
-            {
-              path: "collegeId",
-              select: "name",
-            },
-            {
-              path: "branchId",
-              select: "name departmentId",
-              populate: {
-                path: "departmentId",
-                select: "name",
-              },
-            },
-          ],
-        })
         .sort({ createdAt: -1 }),
     ]);
 
+    const resolvedBundles = [];
+    for (const bundle of bundles) {
+      const bundleBooks = await loadBundleBooks(bundle);
+      resolvedBundles.push({ itemType: 'bundle', ...buildBundleResponse(bundle, bundleBooks) });
+    }
+
     const combinedItems = [
       ...books.map((book) => buildAdminBookListItem(book)),
-      ...bundles.map((bundle) => buildAdminBundleListItem(bundle)),
+      ...resolvedBundles,
     ].sort(
       (first, second) => new Date(second.createdAt) - new Date(first.createdAt),
     );
@@ -930,30 +930,7 @@ exports.getStudentBookBundleByIdForAdmin = async (req, res) => {
     const bundle = await StudentBookBundle.findOne({
       _id: id,
       deletedAt: null,
-    })
-      .populate("userId", "fullName name email phone")
-      .populate({
-        path: "bookIds",
-        match: { deletedAt: null },
-        populate: [
-          {
-            path: "universityId",
-            select: "name",
-          },
-          {
-            path: "collegeId",
-            select: "name",
-          },
-          {
-            path: "branchId",
-            select: "name departmentId",
-            populate: {
-              path: "departmentId",
-              select: "name",
-            },
-          },
-        ],
-      });
+    }).populate("userId", "fullName name email phone");
 
     if (!bundle) {
       return res.status(status.NotFound).json({
@@ -962,9 +939,11 @@ exports.getStudentBookBundleByIdForAdmin = async (req, res) => {
       });
     }
 
+    const books = await loadBundleBooks(bundle);
+
     return res.status(status.OK).json({
       success: true,
-      data: buildBundleResponse(bundle, bundle.bookIds || []),
+      data: buildBundleResponse(bundle, books),
     });
   } catch (error) {
     return res.status(status.InternalServerError).json({

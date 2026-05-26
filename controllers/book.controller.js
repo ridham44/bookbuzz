@@ -1,4 +1,6 @@
+const mongoose = require('mongoose');
 const Book = require('../models/book.model');
+const StudentBookBundle = require('../models/studentBookBundle.model');
 const University = require('../models/university.model');
 const College = require('../models/college.model');
 const Department = require('../models/department.model');
@@ -7,7 +9,7 @@ const status = require('../utils/statusCodes');
 const fs = require('fs');
 const path = require('path');
 const uploadToImagekit = require('../utils/uploadToImagekit');
-const { getBookImageUrl } = require('../utils/imageUrl');
+const { getBookImageUrl, getImagekitUrl } = require('../utils/imageUrl');
 
 const sanitizeData = (obj) => {
     if (obj && typeof obj === 'object') {
@@ -24,6 +26,22 @@ const sanitizeData = (obj) => {
         }
     }
 };
+
+const formatAdminBundle = (bundle) => ({
+    _id: bundle._id,
+    title: bundle.title,
+    bundleType: bundle.bundleType,
+    bundleImage: getImagekitUrl(bundle.bundleImage),
+    bundleOriginalPrice: bundle.bundleOriginalPrice,
+    bundleSellingPrice: bundle.bundleSellingPrice,
+    totalBooks: Array.isArray(bundle.bookIds) ? bundle.bookIds.length : 0,
+    bookIds: Array.isArray(bundle.bookIds) ? bundle.bookIds : [],
+    userBookStatus: bundle.userBookStatus,
+    adminStatus: bundle.adminStatus,
+    createdByAdminName: bundle.createdByAdminName,
+    createdAt: bundle.createdAt,
+    updatedAt: bundle.updatedAt,
+});
 
 exports.createBook = async (req, res) => {
     try {
@@ -119,7 +137,20 @@ exports.createBook = async (req, res) => {
 
 exports.getBooks = async (req, res) => {
     try {
-        const { search, status: statusFilter, bookType, minPrice, maxPrice, page, limit } = req.query;
+        const {
+            search,
+            status: statusFilter,
+            bookType,
+            minPrice,
+            maxPrice,
+            page,
+            limit,
+            universityId,
+            collegeId,
+            departmentId,
+            branchId,
+            semester,
+        } = req.query;
 
         let filter = { deletedAt: null };
 
@@ -135,6 +166,87 @@ exports.getBooks = async (req, res) => {
             filter.sellingPrice = {};
             if (minPrice) filter.sellingPrice.$gte = Number(minPrice);
             if (maxPrice) filter.sellingPrice.$lte = Number(maxPrice);
+        }
+
+        const academicFilterStages = [];
+
+        if (universityId) {
+            if (!mongoose.Types.ObjectId.isValid(universityId)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'Invalid universityId',
+                });
+            }
+
+            academicFilterStages.push({
+                $match: {
+                    'universityDetails._id': new mongoose.Types.ObjectId(universityId),
+                },
+            });
+        }
+
+        if (collegeId) {
+            if (!mongoose.Types.ObjectId.isValid(collegeId)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'Invalid collegeId',
+                });
+            }
+
+            academicFilterStages.push({
+                $match: {
+                    'collegeDetails._id': new mongoose.Types.ObjectId(collegeId),
+                },
+            });
+        }
+
+        if (departmentId) {
+            if (!mongoose.Types.ObjectId.isValid(departmentId)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'Invalid departmentId',
+                });
+            }
+
+            academicFilterStages.push({
+                $match: {
+                    'departmentDetails._id': new mongoose.Types.ObjectId(departmentId),
+                },
+            });
+        }
+
+        if (branchId) {
+            if (!mongoose.Types.ObjectId.isValid(branchId)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'Invalid branchId',
+                });
+            }
+
+            academicFilterStages.push({
+                $match: {
+                    'branchDetails._id': new mongoose.Types.ObjectId(branchId),
+                },
+            });
+        }
+
+        if (semester !== undefined && semester !== null && semester !== '') {
+            if (Number.isNaN(Number(semester)) || Number(semester) < 1) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: 'semester must be a valid positive number',
+                });
+            }
+
+            academicFilterStages.push({
+                $match: {
+                    academicDistribution: {
+                        $elemMatch: {
+                            semesters: Number(semester),
+                        },
+                    },
+                },
+            });
         }
 
         const hasPagination = page && limit;
@@ -175,6 +287,7 @@ exports.getBooks = async (req, res) => {
                     as: 'universityDetails',
                 },
             },
+            ...academicFilterStages,
         ];
 
         if (search) {
@@ -592,9 +705,23 @@ exports.getBooks = async (req, res) => {
             coverImage: getBookImageUrl(book.coverImage),
         }));
 
+        const bundleFilter = { deletedAt: null, bundleType: 'admin' };
+
+        if (search) {
+            bundleFilter.title = { $regex: search, $options: 'i' };
+        }
+
+        const [bundleCount, bundles] = await Promise.all([
+            StudentBookBundle.countDocuments(bundleFilter),
+            StudentBookBundle.find(bundleFilter).sort({ createdAt: -1 }),
+        ]);
+
+        const formattedBundles = bundles.map((bundle) => formatAdminBundle(bundle));
+
         return res.status(status.OK).json({
             success: true,
             data: updatedBooks,
+            bundles: formattedBundles,
             pagination: hasPagination
                 ? {
                       total,
@@ -602,7 +729,12 @@ exports.getBooks = async (req, res) => {
                       limit: Number(limit),
                   }
                 : null,
-            meta,
+            meta: {
+                ...meta,
+                totalBooks: total,
+                totalBundles: bundleCount,
+                totalItems: total + bundleCount,
+            },
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

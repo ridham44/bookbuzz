@@ -27,6 +27,16 @@ const studentBookBundleSchema = new mongoose.Schema(
             trim: true,
             default: '',
         },
+        bundleOriginalPrice: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        bundleSellingPrice: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
         title: {
             type: String,
             trim: true,
