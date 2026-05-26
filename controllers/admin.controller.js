@@ -871,6 +871,39 @@ exports.updateOrderExchangeStatus = async (req, res) => {
             .populate('studentId', 'fullName name email phone')
             .populate('addressId', 'label fullName phone addressLine1 addressLine2 city state country pincode isDefault');
 
+        // 🔔 Notify the student about the exchange status update
+        try {
+            const Notification = require('../models/notification.model');
+            const { sendNotification } = require('../utils/socket');
+
+            const statusText = exchangeStatus.toUpperCase();
+            const notifTitle = `Exchange Request Update: ${statusText}`;
+            
+            let notifMessage = `Your order ${updatedOrder.tradeOrderId} exchange status has been updated to "${exchangeStatus}".`;
+            if (updateData.exchangeReviewNote) {
+                notifMessage += ` Note: "${updateData.exchangeReviewNote}".`;
+            }
+            if (exchangeStatus === 'approved') {
+                notifMessage += ` Approved Credit: ₹${updateData.exchangeApprovedAmount || 0}.`;
+            } else if (exchangeStatus === 'paid') {
+                notifMessage += ` Paid Amount: ₹${updateData.exchangePaidAmount || 0}. Ref: ${updateData.exchangePaymentReference || 'N/A'}.`;
+            } else if (exchangeStatus === 'rejected') {
+                notifMessage += ` Your request was not approved.`;
+            }
+
+            const notif = new Notification({
+                type: 'order_status_change',
+                target: 'student',
+                studentId: updatedOrder.studentId?._id || updatedOrder.studentId,
+                title: notifTitle,
+                message: notifMessage,
+            });
+            await notif.save();
+            console.log('✅ Exchange status update notification sent to student:', notif._id);
+        } catch (notifErr) {
+            console.error('❌ Failed to create exchange status update notification:', notifErr);
+        }
+
         const data = await formatTradeOrderResponse(updatedOrder);
 
         return res.status(status.OK).json({ success: true, message: 'Exchange status updated successfully', data });

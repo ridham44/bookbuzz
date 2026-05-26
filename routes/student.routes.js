@@ -2,6 +2,7 @@ const express = require('express');
 const auth = require('../middleware/auth.middleware');
 const controller = require('../controllers/student.controller');
 const paymentMethodController = require('../controllers/paymentMethod.controller');
+const notificationController = require('../controllers/notification.controller');
 const uploadStudentImage = require('../utils/multer');
 const authorize = require('../middleware/authorize.middleware');
 
@@ -46,6 +47,12 @@ router.delete('/payment-methods/upi', auth, authorize('student'), paymentMethodC
 
 router.get('/payment-methods', auth, authorize('student'), paymentMethodController.getPaymentMethods);
 router.patch('/payment-methods/preference', auth, authorize('student'), setPaymentPreferenceValidation, paymentMethodController.setPreferredPaymentMethod);
+
+// Notification Routes (Student)
+router.get('/notifications', auth, authorize('student'), notificationController.getStudentNotifications);
+router.patch('/notifications/read-all', auth, authorize('student'), notificationController.markAllStudentNotificationsRead);
+router.patch('/notifications/:id/read', auth, authorize('student'), notificationController.markStudentNotificationRead);
+router.delete('/notifications/:id', auth, authorize('student'), notificationController.deleteStudentNotification);
 
 router.get('/:id', auth, authorize('admin', 'user', 'student'), controller.getStudentById);
 router.get('/', auth, authorize('admin', 'user'), controller.getStudents);

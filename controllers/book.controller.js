@@ -9,8 +9,25 @@ const path = require('path');
 const uploadToImagekit = require('../utils/uploadToImagekit');
 const { getBookImageUrl } = require('../utils/imageUrl');
 
+const sanitizeData = (obj) => {
+    if (obj && typeof obj === 'object') {
+        for (const key in obj) {
+            if (Object.prototype.hasOwnProperty.call(obj, key)) {
+                if (obj[key] === 'null') {
+                    obj[key] = null;
+                } else if (obj[key] === 'undefined') {
+                    obj[key] = undefined;
+                } else if (typeof obj[key] === 'object') {
+                    sanitizeData(obj[key]);
+                }
+            }
+        }
+    }
+};
+
 exports.createBook = async (req, res) => {
     try {
+        sanitizeData(req.body);
         const { title, author, publisherId, publisherName, isbn, bookType, language, edition, originalPrice, sellingPrice, stock } =
             req.body;
 
@@ -652,6 +669,7 @@ exports.getBookById = async (req, res) => {
 
 exports.updateBook = async (req, res) => {
     try {
+        sanitizeData(req.body);
         const updateData = { ...req.body };
 
         const existingBook = await Book.findOne({
@@ -735,7 +753,41 @@ exports.updateBook = async (req, res) => {
             updateData.coverImage = `/uploads/books/${req.file.filename}`;
         }
 
+        // Check old stock vs new stock
+        const oldStock = Number(existingBook.stock || 0);
+        const newStock = updateData.stock !== undefined ? Number(updateData.stock || 0) : oldStock;
+
         const data = await Book.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { returnDocument: 'after' });
+
+        if (oldStock === 0 && newStock > 0) {
+            try {
+                const SavedBook = require('../models/savedBook.model');
+                const Notification = require('../models/notification.model');
+                const wishlistEntries = await SavedBook.find({ bookId: data._id, deletedAt: null });
+                if (wishlistEntries.length > 0) {
+                    const notificationsToCreate = wishlistEntries.map(entry => ({
+                        type: 'order_status_change',
+                        target: 'student',
+                        studentId: entry.studentId,
+                        title: 'Wishlist Book Back in Stock!',
+                        message: `Great news! The book "${data.title}" by ${data.author || 'Unknown'} from your wishlist is now back in stock and available for purchase!`,
+                    }));
+                    const createdNotifs = await Notification.insertMany(notificationsToCreate);
+                    console.log(`✅ (updateBook) Wishlist back-in-stock notifications sent to ${createdNotifs.length} students.`);
+                    
+                    try {
+                        const { sendNotification } = require('../utils/socket');
+                        for (const notif of createdNotifs) {
+                            sendNotification('student', 'new_notification', notif);
+                        }
+                    } catch (socketErr) {
+                        console.error('❌ Failed to emit wishlist back-in-stock socket events:', socketErr);
+                    }
+                }
+            } catch (notifErr) {
+                console.error('❌ Wishlist back-in-stock notification flow failed in updateBook:', notifErr);
+            }
+        }
 
         return res.status(status.OK).json({
             success: true,

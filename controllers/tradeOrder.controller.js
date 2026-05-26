@@ -388,6 +388,27 @@ exports.initiateShipping = async (req, res) => {
 
         await order.save();
 
+        // 🔔 Notify the student about shipment update
+        try {
+            const Notification = require('../models/notification.model');
+            const { sendNotification } = require('../utils/socket');
+
+            const notifTitle = `Shipment Update: PROCESSING`;
+            const notifMessage = `Your order ${order.tradeOrderId} shipping process has been initiated! Carrier: ${shippingCarrier || 'N/A'}, Tracking: ${trackingNumber || 'N/A'}.`;
+
+            const notif = new Notification({
+                type: 'order_status_change',
+                target: 'student',
+                studentId: order.studentId,
+                title: notifTitle,
+                message: notifMessage,
+            });
+            await notif.save();
+            console.log('✅ Shipment initiation student notification sent:', notif._id);
+        } catch (notifErr) {
+            console.error('❌ Failed to create shipment initiation notification:', notifErr);
+        }
+
         const formatted = await formatTradeOrderResponse(order);
         return res.status(status.OK).json({ 
             success: true, 
@@ -439,6 +460,34 @@ exports.updateShippingStatus = async (req, res) => {
         });
 
         await order.save();
+
+        // 🔔 Notify the student about shipment update
+        try {
+            const Notification = require('../models/notification.model');
+            const { sendNotification } = require('../utils/socket');
+
+            const statusText = shippingStatus.toUpperCase().replace(/_/g, ' ');
+            const notifTitle = `Shipment Update: ${statusText}`;
+            let notifMessage = `Your order ${order.tradeOrderId} shipment status is now "${shippingStatus}".`;
+            if (description) {
+                notifMessage += ` Details: ${description}`;
+            }
+            if (location) {
+                notifMessage += ` (Location: ${location})`;
+            }
+
+            const notif = new Notification({
+                type: 'order_status_change',
+                target: 'student',
+                studentId: order.studentId,
+                title: notifTitle,
+                message: notifMessage,
+            });
+            await notif.save();
+            console.log('✅ Shipment status update student notification sent:', notif._id);
+        } catch (notifErr) {
+            console.error('❌ Failed to create shipment update notification:', notifErr);
+        }
 
         const formatted = await formatTradeOrderResponse(order);
         return res.status(status.OK).json({ 

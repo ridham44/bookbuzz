@@ -12,6 +12,8 @@ const uploadToImagekit = require('../utils/uploadToImagekit');
 const { getStudentImageUrl } = require('../utils/imageUrl');
 const LogLogin = require('../models/session.model');
 const TradeOrder = require('../models/tradeOrder.model');
+const Notification = require('../models/notification.model');
+
 
 exports.sendRegisterOtp = async (req, res) => {
     try {
@@ -179,6 +181,15 @@ exports.verifyRegisterOtp = async (req, res) => {
             isPhoneVerified: true,
             academicDetailsCompleted: false,
             status: 'Active',
+        });
+
+        // Trigger notification for admin
+        await Notification.create({
+            title: 'New Student Registered',
+            message: `A new student, ${student.fullName} (${student.email || 'No email'}), has registered.`,
+            type: 'new_registration',
+            target: 'admin',
+            studentId: student._id,
         });
 
         return res.status(status.CREATED).json({
