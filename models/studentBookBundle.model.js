@@ -5,7 +5,27 @@ const studentBookBundleSchema = new mongoose.Schema(
         userId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Student',
-            required: true,
+            default: null,
+        },
+        createdByAdminId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Admin',
+            default: null,
+        },
+        createdByAdminName: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        bundleType: {
+            type: String,
+            enum: ['student', 'admin'],
+            default: 'student',
+        },
+        bundleImage: {
+            type: String,
+            trim: true,
+            default: '',
         },
         title: {
             type: String,

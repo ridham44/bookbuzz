@@ -1,5 +1,71 @@
 const status = require('../utils/statusCodes');
 
+exports.validateCreateAdminStudentBookBundle = (req, res, next) => {
+    try {
+        const { title, bookIds } = req.body;
+
+        if (!req.file) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'bundleImage is required',
+            });
+        }
+
+        if (title !== undefined && title !== null && typeof title !== 'string') {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'title must be a string',
+            });
+        }
+
+        const parsedBookIds = Array.isArray(bookIds)
+            ? bookIds
+            : typeof bookIds === 'string'
+                ? (() => {
+                      try {
+                          return JSON.parse(bookIds);
+                      } catch (error) {
+                          return null;
+                      }
+                  })()
+                : null;
+
+        if (!Array.isArray(parsedBookIds) || parsedBookIds.length === 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'bookIds is required',
+            });
+        }
+
+        const normalizedBookIds = parsedBookIds.map((bookId) => String(bookId).trim());
+        const uniqueBookIds = [...new Set(normalizedBookIds)];
+
+        if (uniqueBookIds.length !== normalizedBookIds.length) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'bookIds must not contain duplicates',
+            });
+        }
+
+        const invalidBookId = normalizedBookIds.find((bookId) => !bookId);
+
+        if (invalidBookId) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'bookIds must contain valid book ids',
+            });
+        }
+
+        req.body.bookIds = normalizedBookIds;
+        return next();
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
 exports.validateReviewStudentBook = (req, res, next) => {
     try {
         const { adminStatus, adminPricePercentage, adminSuggestedPrice, adminDescription, rejectionReason } = req.body;

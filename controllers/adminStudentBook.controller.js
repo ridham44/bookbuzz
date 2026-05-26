@@ -4,6 +4,7 @@ const StudentBookBundle = require("../models/studentBookBundle.model");
 const Notification = require("../models/notification.model");
 const status = require("../utils/statusCodes");
 const { getImagekitUrl } = require("../utils/imageUrl");
+const uploadToImagekit = require('../utils/uploadToImagekit');
 
 const formatStudentBookList = (book) => {
   return {
@@ -114,6 +115,10 @@ const buildBundleResponse = (bundle, books = []) => {
     userName: bundle.userId?.fullName || bundle.userId?.name || "",
     userEmail: bundle.userId?.email || "",
     userPhone: bundle.userId?.phone || "",
+        bundleType: bundle.bundleType || 'student',
+        createdByAdminId: bundle.createdByAdminId?._id || bundle.createdByAdminId || null,
+        createdByAdminName: bundle.createdByAdminName || '',
+        bundleImage: getImagekitUrl(bundle.bundleImage),
     title: bundle.title || null,
     userBookStatus: bundle.userBookStatus,
     adminStatus: bundle.adminStatus,
@@ -244,7 +249,7 @@ const countBookStatusTotals = async (excludedBookIds = []) => {
 };
 
 const buildBundleFilter = (query = {}) => {
-  const { search, adminStatus, userBookStatus } = query;
+  const { search, adminStatus, userBookStatus, bundleType } = query;
 
   const filter = {
     deletedAt: null,
@@ -262,7 +267,131 @@ const buildBundleFilter = (query = {}) => {
     filter.userBookStatus = userBookStatus;
   }
 
+    if (bundleType) {
+        filter.bundleType = bundleType;
+    }
+
   return filter;
+};
+
+const normalizeBookIds = (bookIds) => {
+    if (Array.isArray(bookIds)) {
+        return bookIds;
+    }
+
+    if (typeof bookIds === 'string') {
+        try {
+            const parsed = JSON.parse(bookIds);
+            return Array.isArray(parsed) ? parsed : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    return null;
+};
+
+exports.createAdminStudentBookBundle = async (req, res) => {
+    try {
+        const title = req.body.title ? String(req.body.title).trim() : '';
+        const bookIds = normalizeBookIds(req.body.bookIds);
+        const bundleImage = await uploadToImagekit(req.file, '/studentBookBundles');
+
+        if (!bundleImage) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'bundleImage is required',
+            });
+        }
+
+        if (!bookIds || bookIds.length === 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'bookIds is required',
+            });
+        }
+
+        const uniqueBookIds = [...new Set(bookIds.map((bookId) => String(bookId).trim()).filter(Boolean))];
+
+        if (uniqueBookIds.length === 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'bookIds is required',
+            });
+        }
+
+        const invalidBookId = uniqueBookIds.find((bookId) => !mongoose.Types.ObjectId.isValid(bookId));
+
+        if (invalidBookId) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'All bookIds must be valid MongoDB ObjectIds',
+            });
+        }
+
+        const books = await StudentBook.find({
+            _id: { $in: uniqueBookIds },
+            deletedAt: null,
+        })
+            .populate('userId', 'fullName name email phone')
+            .populate('universityId', 'name')
+            .populate('collegeId', 'name')
+            .populate({
+                path: 'branchId',
+                select: 'name departmentId',
+                populate: {
+                    path: 'departmentId',
+                    select: 'name',
+                },
+            });
+
+        if (books.length !== uniqueBookIds.length) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'One or more books were not found',
+            });
+        }
+
+        const bundledBookIds = await getBundledBookIdSet();
+        const alreadyBundledBookId = uniqueBookIds.find((bookId) => bundledBookIds.has(String(bookId)));
+
+        if (alreadyBundledBookId) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'One or more books are already part of another bundle',
+            });
+        }
+
+        const createdBundle = await StudentBookBundle.create({
+            userId: null,
+            createdByAdminId: req.user.id,
+            createdByAdminName: req.user.name || '',
+            bundleType: 'admin',
+            bundleImage: bundleImage.filePath,
+            title,
+            userBookStatus: 'sell',
+            adminStatus: 'accepted',
+            adminPricePercentage: null,
+            adminSuggestedPrice: null,
+            adminDescription: '',
+            rejectionReason: '',
+            bookIds: uniqueBookIds,
+        });
+
+        const booksById = new Map(books.map((book) => [String(book._id), book]));
+        const orderedBooks = uniqueBookIds.map((bookId) => booksById.get(String(bookId)));
+
+        return res.status(status.CREATED).json({
+            success: true,
+            message: 'Admin book bundle created successfully',
+            data: buildBundleResponse(createdBundle, orderedBooks),
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
 };
 
 exports.getAllStudentBooksForAdmin = async (req, res) => {

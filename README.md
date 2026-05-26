@@ -4563,6 +4563,76 @@ limit: <number> (optional)
 }
 ```
 
+#### 7A.1 Create Admin Book Bundle
+**Endpoint:** `POST /api/admin-student-books/bundles`
+
+**Authentication:** Required (JWT Token)
+**Role:** admin
+
+**Description:** Create an admin-managed bundle by selecting existing student-book records. The bundle stores the selected `bookIds` and is kept separate from student-created bundles.
+
+**Headers:**
+```
+Content-Type: multipart/form-data
+```
+
+**Request Body:**
+```json
+{
+  "title": "Computer Science Semester Pack",
+  "bookIds": "[\"507f1f77bcf86cd799439061\", \"507f1f77bcf86cd799439062\"]",
+  "bundleImage": <file>
+}
+```
+
+**Rules:**
+- `bookIds` is required and must contain at least one valid MongoDB ObjectId.
+- All referenced books must exist and must not already belong to another bundle.
+- `title` is optional.
+- Admin-created bundles are stored with `bundleType: "admin"`.
+- `bundleImage` is required and must be uploaded as a file.
+
+**Success Response (201):**
+```json
+{
+  "success": true,
+  "message": "Admin book bundle created successfully",
+  "data": {
+    "_id": "507f1f77bcf86cd799439070",
+    "bundleType": "admin",
+    "createdByAdminId": "507f1f77bcf86cd799439900",
+    "createdByAdminName": "Admin User",
+    "bundleImage": "https://ik.imagekit.io/.../studentBookBundles/computer-science-semester-pack.jpg",
+    "title": "Computer Science Semester Pack",
+    "userBookStatus": "sell",
+    "adminStatus": "accepted",
+    "bookIds": [
+      "507f1f77bcf86cd799439061",
+      "507f1f77bcf86cd799439062"
+    ],
+    "books": [
+      {
+        "_id": "507f1f77bcf86cd799439061",
+        "title": "Data Structures",
+        "author": "Mark Allen",
+        "quantity": 1,
+        "estimatedEarningPrice": 150,
+        "totalPrice": 150,
+        "images": ["https://ik.imagekit.io/.../studentBooks/img1.jpg"]
+      }
+    ],
+    "summary": {
+      "totalBooks": 2,
+      "totalQuantity": 3,
+      "totalOriginalPrice": 1400,
+      "totalEstimatedEarningPrice": 350,
+      "exchangeEnabledBooks": 1,
+      "averageEstimatedEarningPrice": 116.67
+    }
+  }
+}
+```
+
 #### 7B. Get Student Book Bundle By ID (Admin)
 **Endpoint:** `GET /api/admin-student-books/bundles/:id`
 

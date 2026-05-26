@@ -417,6 +417,7 @@ exports.createStudentBookBundle = async (req, res) => {
 
     const createdBundle = await StudentBookBundle.create({
       userId,
+            bundleType: 'student',
       title: bundleTitle,
       userBookStatus: req.body.userBookStatus || "sell",
       adminStatus: "pending",
@@ -521,7 +522,7 @@ exports.getMyStudentBooks = async (req, res) => {
     // Get ALL bundled book IDs for this user to ensure they are excluded from the single books list
     const allUserBundles = await StudentBookBundle.find({
       userId,
-      deletedAt: null,
+      bundleType: 'student', deletedAt: null,
     }).select("bookIds");
     const bundledBookIds = allUserBundles
       .flatMap((bundle) =>
@@ -532,6 +533,7 @@ exports.getMyStudentBooks = async (req, res) => {
 
     const bundleFilter = {
       userId,
+            bundleType: 'student',
       deletedAt: null,
     };
 
@@ -843,6 +845,7 @@ exports.getMyStudentBookBundles = async (req, res) => {
 
     const bundles = await StudentBookBundle.find({
       userId,
+            bundleType: 'student',
       deletedAt: null,
     })
       .sort({ createdAt: -1 })
@@ -918,6 +921,7 @@ exports.getMyStudentBookBundleById = async (req, res) => {
     const bundle = await StudentBookBundle.findOne({
       _id: id,
       userId,
+            bundleType: 'student',
       deletedAt: null,
     }).populate({
       path: "bookIds",
@@ -978,6 +982,7 @@ exports.changeMyStudentBookBundleStatus = async (req, res) => {
     const bundle = await StudentBookBundle.findOne({
       _id: id,
       userId,
+            bundleType: 'student',
       deletedAt: null,
     }).populate({
       path: "bookIds",

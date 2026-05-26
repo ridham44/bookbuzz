@@ -5,6 +5,7 @@ const controller = require('../controllers/adminStudentBook.controller');
 const validation = require('../validation/adminStudentBook.validation');
 const auth = require('../middleware/auth.middleware');
 const authorize = require('../middleware/authorize.middleware');
+const upload = require('../utils/multer');
 
 router.get(
     '/',
@@ -25,6 +26,15 @@ router.get(
     auth,
     authorize('admin'),
     controller.getAllStudentBookBundlesForAdmin,
+);
+
+router.post(
+    '/bundles',
+    auth,
+    authorize('admin'),
+    upload.single('bundleImage'),
+    validation.validateCreateAdminStudentBookBundle,
+    controller.createAdminStudentBookBundle,
 );
 
 router.get(
