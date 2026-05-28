@@ -70,6 +70,24 @@ const formatBundleWithAcademic = async (bundle) => {
     return base;
 };
 
+const formatBundleDetail = async (bundle) => {
+    const bundleData = await formatBundleWithAcademic(bundle);
+    const bookIds = Array.isArray(bundle.bookIds) ? bundle.bookIds : [];
+    const books = await Book.find({
+        _id: { $in: bookIds },
+        deletedAt: null,
+        status: 'Active',
+    }).sort({ createdAt: -1 });
+
+    return {
+        ...bundleData,
+        books: books.map((book) => ({
+            ...book.toObject(),
+            coverImage: getBookImageUrl(book.coverImage),
+        })),
+    };
+};
+
 exports.getPublicBooks = async (req, res) => {
     try {
         const {
@@ -436,6 +454,36 @@ exports.getBooksForLoggedInStudent = async (req, res) => {
                 branchId: student.branchId,
                 semester: student.currentSemester || null,
             },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
+exports.getPublicBundleById = async (req, res) => {
+    try {
+        const bundle = await StudentBookBundle.findOne({
+            _id: req.params.id,
+            deletedAt: null,
+            bundleType: 'admin',
+            status: 'active',
+        });
+
+        if (!bundle) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Bundle not found',
+            });
+        }
+
+        const data = await formatBundleDetail(bundle);
+
+        return res.status(status.OK).json({
+            success: true,
+            data,
         });
     } catch (error) {
         return res.status(status.InternalServerError).json({

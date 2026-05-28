@@ -11,6 +11,7 @@ const razorpayController = require('../controllers/razorpay.controller');
 const router = express.Router();
 
 router.get('/books', controller.getPublicBooks);
+router.get('/books/bundles/:id', controller.getPublicBundleById);
 router.get('/books/academic', auth, controller.getBooksForLoggedInStudent);
 
 router.post('/cart', auth, authorize('student'), cartController.addToCart);

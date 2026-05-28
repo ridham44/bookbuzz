@@ -3146,6 +3146,79 @@ id: <book_id> (MongoDB ObjectId)
 }
 ```
 
+### 2B. Get Bundle Details By ID (Admin/User/Public)
+**Endpoint:** `GET /api/books/bundles/:id`
+
+**Authentication:** Required for admin/user route, not required for public route
+**Role:** admin, user, student
+
+**Description:** Fetch complete details of one bundle by ID, including enriched academic distribution hierarchy and the full list of books inside the bundle.
+
+**Public Endpoint:** `GET /api/users/books/bundles/:id`
+
+**URL Parameters:**
+```
+id: <bundle_id> (MongoDB ObjectId)
+```
+
+**Success Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "_id": "607f1f77bcf86cd799439055",
+    "title": "Computer Science Semester Bundle",
+    "bundleType": "admin",
+    "bundleImage": "https://ik.imagekit.io/your_imagekit_id/bundles/cs-bundle.jpg",
+    "bundleOriginalPrice": 1899,
+    "bundleSellingPrice": 1499,
+    "totalBooks": 3,
+    "bookIds": [
+      "507f1f77bcf86cd799439011",
+      "507f1f77bcf86cd799439012",
+      "507f1f77bcf86cd799439013"
+    ],
+    "academicDistribution": [
+      {
+        "branchId": "507f1f77bcf86cd799439201",
+        "branchName": "Computer Science",
+        "departmentId": "507f1f77bcf86cd799439301",
+        "departmentName": "Engineering",
+        "collegeId": "507f1f77bcf86cd799439401",
+        "collegeName": "IIT Mumbai",
+        "universityId": "507f1f77bcf86cd799439501",
+        "universityName": "Mumbai University",
+        "semesters": [1, 2, 3]
+      }
+    ],
+    "books": [
+      {
+        "_id": "507f1f77bcf86cd799439011",
+        "title": "Data Structures",
+        "author": "Alice Johnson",
+        "publisherName": "XYZ Publishers",
+        "bookType": "New Book",
+        "sellingPrice": 599,
+        "coverImage": "https://ik.imagekit.io/your_imagekit_id/books/data-structures.jpg",
+        "status": "Active"
+      }
+    ],
+    "createdByAdminName": "Admin One",
+    "status": "active",
+    "createdAt": "2026-05-08T10:30:00Z",
+    "updatedAt": "2026-05-08T10:30:00Z"
+  }
+}
+```
+
+**Error Response (404):**
+```json
+{
+  "success": false,
+  "message": "Bundle not found"
+}
+```
+
 ---
 
 ### 3. Add Item to Cart

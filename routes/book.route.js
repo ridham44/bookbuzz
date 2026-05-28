@@ -19,6 +19,7 @@ router.post(
 router.get('/', auth, authorize('admin'), controller.getBooks);
 router.get('/hierarchy', auth, authorize('admin', 'user'), controller.getHierarchyAdvanced);
 router.get('/list', auth, authorize('admin', 'user'), controller.getBookList);
+router.get('/bundles/:id', auth, authorize('admin', 'user', 'student'), controller.getBundleById);
 router.get('/:id', auth, authorize('admin', 'user', 'student'), controller.getBookById);
 router.put(
     '/:id',

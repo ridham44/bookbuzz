@@ -979,6 +979,47 @@ exports.getBookById = async (req, res) => {
     }
 };
 
+exports.getBundleById = async (req, res) => {
+    try {
+        const bundle = await StudentBookBundle.findOne({
+            _id: req.params.id,
+            deletedAt: null,
+        });
+
+        if (!bundle) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'Bundle not found',
+            });
+        }
+
+        const bundleData = await formatBundleWithAcademic(bundle);
+        const bookIds = Array.isArray(bundle.bookIds) ? bundle.bookIds : [];
+        const books = await Book.find({
+            _id: { $in: bookIds },
+            deletedAt: null,
+        }).sort({ createdAt: -1 });
+
+        const enrichedBooks = books.map((book) => ({
+            ...book.toObject(),
+            coverImage: getBookImageUrl(book.coverImage),
+        }));
+
+        return res.status(status.OK).json({
+            success: true,
+            data: {
+                ...bundleData,
+                books: enrichedBooks,
+            },
+        });
+    } catch (error) {
+        return res.status(status.InternalServerError).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};
+
 exports.updateBook = async (req, res) => {
     try {
         sanitizeData(req.body);
