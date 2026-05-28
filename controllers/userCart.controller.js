@@ -346,6 +346,19 @@ const getBookByIdAndSource = async (bookId, bookSource) => {
   });
 };
 
+const getBundleBooksForCartItem = async (bundle) => {
+  const bundleIds = Array.isArray(bundle?.bookIds) ? bundle.bookIds : [];
+  if (!bundleIds.length) {
+    return [];
+  }
+
+  return Book.find({
+    _id: { $in: bundleIds },
+    deletedAt: null,
+    status: 'Active',
+  }).select(CART_BOOK_POPULATE_FIELDS);
+};
+
 const addItemToCart = async (req, res, itemType) => {
   try {
     const studentId = req.user.id;
@@ -942,6 +955,62 @@ exports.checkoutCart = async (req, res) => {
     const sellOrderItems = [];
 
     for (const item of buyItems) {
+      if ((item.bookSource || 'book') === 'bundle') {
+        const bundleDoc = await StudentBookBundle.findOne({
+          _id: item.bookId,
+          deletedAt: null,
+          bundleType: 'admin',
+          status: 'active',
+        });
+
+        if (!bundleDoc) {
+          return res.status(status.NotFound).json({
+            success: false,
+            message: `Bundle not found: ${item.title}`,
+          });
+        }
+
+        const bundleBooks = await getBundleBooksForCartItem(bundleDoc);
+        if (!bundleBooks.length || bundleBooks.length !== (bundleDoc.bookIds || []).length) {
+          return res.status(status.BadRequest).json({
+            success: false,
+            message: `One or more books in bundle are unavailable: ${bundleDoc.title || item.title}`,
+          });
+        }
+
+        const bundleStock = Math.min(...bundleBooks.map((bundleBook) => Number(bundleBook.stock || 0)));
+        if (bundleStock < item.quantity) {
+          return res.status(status.BadRequest).json({
+            success: false,
+            message: `Only ${bundleStock} bundle units available for ${bundleDoc.title || item.title}`,
+          });
+        }
+
+        for (const bundleBook of bundleBooks) {
+          bookUpdates.push({ book: bundleBook, delta: -item.quantity, bookSource: 'book' });
+        }
+
+        buyOrderItems.push({
+          bookId: bundleDoc._id,
+          bundleId: bundleDoc._id,
+          title: bundleDoc.title || item.title,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+          itemType: 'buy',
+          bookSource: 'bundle',
+          bundleBooks: bundleBooks.map((bundleBook) => ({
+            bookId: bundleBook._id,
+            title: bundleBook.title,
+            author: bundleBook.author,
+            sellingPrice: Number(bundleBook.sellingPrice || 0),
+            stock: Number(bundleBook.stock || 0),
+          })),
+        });
+
+        continue;
+      }
+
       const book = await Book.findOne({
         _id: item.bookId,
         deletedAt: null,
@@ -965,11 +1034,13 @@ exports.checkoutCart = async (req, res) => {
       bookUpdates.push({ book, delta: -item.quantity });
       buyOrderItems.push({
         bookId: book._id,
+        bundleId: null,
         title: book.title,
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
         itemType: "buy",
+        bookSource: 'book',
       });
     }
 

@@ -3604,6 +3604,7 @@ bookId: <book_id> (MongoDB ObjectId)
 
 **Key Features:**
 - **Mixed purchases**: Combine buying new books with trading in/exchanging books
+- **Bundle purchases**: Buy bundle items in the cart and automatically deduct stock from every book inside the bundle
 - **Automatic deduction**: Trade-in stock decreases; student-book quantity decreases after checkout
 - **Exchange settlement**: Exchange credit is stored on the order and reviewed by admin separately, but it does not reduce payable amount
 - **Address snapshot**: Selected address is saved in the order for shipping/reference
@@ -3671,6 +3672,25 @@ bookId: <book_id> (MongoDB ObjectId)
         "unitPrice": 399,
         "lineTotal": 399,
         "itemType": "buy"
+      },
+      {
+        "bookId": "607f1f77bcf86cd799439055",
+        "bundleId": "607f1f77bcf86cd799439055",
+        "title": "Computer Science Semester Bundle",
+        "quantity": 1,
+        "unitPrice": 1499,
+        "lineTotal": 1499,
+        "itemType": "buy",
+        "bookSource": "bundle",
+        "bundleBooks": [
+          {
+            "bookId": "507f1f77bcf86cd799439011",
+            "title": "Data Structures",
+            "author": "Alice Johnson",
+            "sellingPrice": 599,
+            "stock": 50
+          }
+        ]
       }
     ],
     "sellItems": [
@@ -3718,6 +3738,7 @@ bookId: <book_id> (MongoDB ObjectId)
 
 **Post-Checkout Behavior:**
 - **Buy items**: Reduces Book.stock by quantity
+- **Bundle buy items**: Reduces the stock of every Book included in the bundle by the bundle quantity
 - **Trade-in items**: Increase Book.stock by quantity and reduce the payable amount
 - **Exchange items**: Reduce StudentBook.quantity by quantity, keep exchange credit in the order, and mark it for admin review without reducing the payable amount
 - **Cart**: Cleared after successful checkout

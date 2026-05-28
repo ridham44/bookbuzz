@@ -7,6 +7,11 @@ const tradeItemSchema = new mongoose.Schema(
             ref: 'Book',
             required: true,
         },
+        bundleId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'StudentBookBundle',
+            default: null,
+        },
         bookSource: {
             type: String,
             enum: ['book', 'student-book', 'bundle'],
@@ -40,6 +45,33 @@ const tradeItemSchema = new mongoose.Schema(
         buybackPercentage: {
             type: Number,
             default: 0,
+        },
+        bundleBooks: {
+            type: [
+                {
+                    bookId: {
+                        type: mongoose.Schema.Types.ObjectId,
+                        ref: 'Book',
+                    },
+                    title: {
+                        type: String,
+                        trim: true,
+                    },
+                    author: {
+                        type: String,
+                        trim: true,
+                    },
+                    sellingPrice: {
+                        type: Number,
+                        default: 0,
+                    },
+                    stock: {
+                        type: Number,
+                        default: 0,
+                    },
+                },
+            ],
+            default: undefined,
         },
     },
     { _id: false },

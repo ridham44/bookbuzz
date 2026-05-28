@@ -10,12 +10,29 @@ const { getBookImageUrl, getImagekitUrl } = require('../utils/imageUrl');
 const formatTradeOrderItem = async (item = {}) => {
     const bookSource = item.bookSource || 'book';
     const bookId = item.bookId && item.bookId._id ? item.bookId._id : item.bookId;
+    const bundleId = item.bundleId && item.bundleId._id ? item.bundleId._id : item.bundleId || null;
     let book = item.bookId && item.bookId.title ? item.bookId : null;
+
+    if (bookSource === 'bundle' && !book) {
+        book = {
+            _id: bookId,
+            title: item.title,
+            author: item.author || '',
+            originalPrice: Number(item.originalPrice || 0),
+            sellingPrice: Number(item.unitPrice || 0),
+            bundleImage: item.bundleImage || '',
+            books: Array.isArray(item.bundleBooks) ? item.bundleBooks : [],
+        };
+    }
 
     if (!book && bookId) {
         if (bookSource === 'student-book') {
             book = await StudentBook.findOne({ _id: bookId, deletedAt: null }).select(
                 'title author images estimatedEarningPrice quantity exchangeEnabled adminStatus saleStatus',
+            );
+        } else if (bookSource === 'bundle') {
+            book = await Book.findOne({ _id: bookId, deletedAt: null }).select(
+                'title author coverImage originalPrice sellingPrice buybackPercentage tradeInEnabled status',
             );
         } else {
             book = await Book.findOne({ _id: bookId, deletedAt: null }).select(
@@ -26,6 +43,7 @@ const formatTradeOrderItem = async (item = {}) => {
 
     return {
         ...item,
+        bundleId: bundleId,
         bookSource,
         creditType: item.itemType === 'sell' ? (bookSource === 'student-book' ? 'exchange' : 'trade-in') : 'buy',
         book: book
@@ -34,14 +52,20 @@ const formatTradeOrderItem = async (item = {}) => {
                   title: book.title,
                   author: book.author,
                   originalPrice: Number(book.originalPrice || 0),
-                  sellingPrice: bookSource === 'student-book' ? Number(book.estimatedEarningPrice || 0) : Number(book.sellingPrice || 0),
+                          sellingPrice:
+                              bookSource === 'student-book'
+                                  ? Number(book.estimatedEarningPrice || 0)
+                                  : Number(book.sellingPrice || item.unitPrice || 0),
                   exchangeEnabled: Boolean(book.exchangeEnabled || false),
                   tradeInEnabled: Boolean(book.tradeInEnabled || false),
                   adminStatus: book.adminStatus || null,
                   saleStatus: book.saleStatus || null,
+                          bundleBooks: Array.isArray(item.bundleBooks) ? item.bundleBooks : undefined,
                   coverImage:
                       bookSource === 'student-book'
                           ? getImagekitUrl(Array.isArray(book.images) ? book.images[0] : null)
+                                  : bookSource === 'bundle'
+                                  ? getImagekitUrl(book.bundleImage || null) || getBookImageUrl(book.coverImage)
                           : getBookImageUrl(book.coverImage),
               }
             : null,
@@ -64,7 +88,10 @@ const formatTradeOrderResponse = async (orderDoc) => {
     return {
         _id: o._id,
         tradeOrderId: o.tradeOrderId,
-        buyItems,
+        buyItems: buyItems.map((item) => ({
+            ...item,
+            bundleId: item.bundleId || null,
+        })),
         sellItems,
         buySubtotal: Number(o.buySubtotal || 0),
         tradeInCredit,
