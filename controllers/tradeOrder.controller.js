@@ -4,26 +4,104 @@ const TradeOrder = require('../models/tradeOrder.model');
 const Cart = require('../models/cart.model');
 const Book = require('../models/book.model');
 const StudentBook = require('../models/studentBook.model');
+const StudentBookBundle = require('../models/studentBookBundle.model');
+const Branch = require('../models/branch.model');
+const Department = require('../models/department.model');
+const College = require('../models/college.model');
+const University = require('../models/university.model');
 const status = require('../utils/statusCodes');
 const { getBookImageUrl, getImagekitUrl } = require('../utils/imageUrl');
+
+const enrichAcademicDistribution = async (academicDistribution = []) => {
+    const academic = Array.isArray(academicDistribution) ? academicDistribution : [];
+    if (!academic.length) {
+        return [];
+    }
+
+    const branchIds = [...new Set(academic.map((d) => String(d.branchId)).filter(Boolean))];
+    const branches = await Branch.find({ _id: { $in: branchIds }, deletedAt: null });
+    const departmentIds = [...new Set(branches.map((b) => String(b.departmentId)).filter(Boolean))];
+    const departments = await Department.find({ _id: { $in: departmentIds }, deletedAt: null });
+    const collegeIds = [...new Set(departments.map((d) => String(d.collegeId)).filter(Boolean))];
+    const colleges = await College.find({ _id: { $in: collegeIds }, deletedAt: null });
+    const universityIds = [...new Set(colleges.map((c) => String(c.universityId)).filter(Boolean))];
+    const universities = await University.find({ _id: { $in: universityIds }, deletedAt: null });
+
+    const branchMap = new Map(branches.map((branch) => [String(branch._id), branch]));
+    const departmentMap = new Map(departments.map((department) => [String(department._id), department]));
+    const collegeMap = new Map(colleges.map((college) => [String(college._id), college]));
+    const universityMap = new Map(universities.map((university) => [String(university._id), university]));
+
+    return academic.map((dist) => {
+        const branch = branchMap.get(String(dist.branchId)) || {};
+        const department = departmentMap.get(String(branch.departmentId)) || {};
+        const college = collegeMap.get(String(department.collegeId)) || {};
+        const university = universityMap.get(String(college.universityId)) || {};
+
+        return {
+            branchId: dist.branchId,
+            branchName: branch.name || null,
+            departmentId: department._id || null,
+            departmentName: department.name || null,
+            collegeId: college._id || null,
+            collegeName: college.name || null,
+            universityId: university._id || null,
+            universityName: university.name || null,
+            semesters: Array.isArray(dist.semesters) ? dist.semesters : [],
+        };
+    });
+};
+
+const buildEnrichedBook = async (bookDoc) => {
+    if (!bookDoc) {
+        return null;
+    }
+
+    const book = bookDoc.toObject ? bookDoc.toObject() : bookDoc;
+
+    return {
+        ...book,
+        coverImage: getBookImageUrl(book.coverImage),
+        academicDistribution: await enrichAcademicDistribution(book.academicDistribution || []),
+    };
+};
+
+const buildEnrichedBundle = async (bundleDoc) => {
+    if (!bundleDoc) {
+        return null;
+    }
+
+    const bundle = bundleDoc.toObject ? bundleDoc.toObject() : bundleDoc;
+    const books = await Book.find({
+        _id: { $in: Array.isArray(bundle.bookIds) ? bundle.bookIds : [] },
+        deletedAt: null,
+    }).select('title author publisherId publisherName isbn bookType language edition originalPrice sellingPrice buybackPercentage tradeInEnabled stock coverImage status academicDistribution createdAt updatedAt');
+
+    return {
+        _id: bundle._id,
+        title: bundle.title,
+        bundleType: bundle.bundleType,
+        bundleImage: getImagekitUrl(bundle.bundleImage),
+        bundleOriginalPrice: bundle.bundleOriginalPrice,
+        bundleSellingPrice: bundle.bundleSellingPrice,
+        totalBooks: Array.isArray(bundle.bookIds) ? bundle.bookIds.length : 0,
+        bookIds: Array.isArray(bundle.bookIds) ? bundle.bookIds : [],
+        academicDistribution: await enrichAcademicDistribution(bundle.academicDistribution || []),
+        userBookStatus: bundle.userBookStatus,
+        adminStatus: bundle.adminStatus,
+        createdByAdminName: bundle.createdByAdminName,
+        createdAt: bundle.createdAt,
+        updatedAt: bundle.updatedAt,
+        books: await Promise.all(books.map((book) => buildEnrichedBook(book))),
+    };
+};
 
 const formatTradeOrderItem = async (item = {}) => {
     const bookSource = item.bookSource || 'book';
     const bookId = item.bookId && item.bookId._id ? item.bookId._id : item.bookId;
     const bundleId = item.bundleId && item.bundleId._id ? item.bundleId._id : item.bundleId || null;
     let book = item.bookId && item.bookId.title ? item.bookId : null;
-
-    if (bookSource === 'bundle' && !book) {
-        book = {
-            _id: bookId,
-            title: item.title,
-            author: item.author || '',
-            originalPrice: Number(item.originalPrice || 0),
-            sellingPrice: Number(item.unitPrice || 0),
-            bundleImage: item.bundleImage || '',
-            books: Array.isArray(item.bundleBooks) ? item.bundleBooks : [],
-        };
-    }
+    let bundleDetails = null;
 
     if (!book && bookId) {
         if (bookSource === 'student-book') {
@@ -31,9 +109,9 @@ const formatTradeOrderItem = async (item = {}) => {
                 'title author images estimatedEarningPrice quantity exchangeEnabled adminStatus saleStatus',
             );
         } else if (bookSource === 'bundle') {
-            book = await Book.findOne({ _id: bookId, deletedAt: null }).select(
-                'title author coverImage originalPrice sellingPrice buybackPercentage tradeInEnabled status',
-            );
+            const bundleDoc = await StudentBookBundle.findOne({ _id: bundleId || bookId, deletedAt: null });
+            bundleDetails = await buildEnrichedBundle(bundleDoc);
+            book = bundleDetails;
         } else {
             book = await Book.findOne({ _id: bookId, deletedAt: null }).select(
                 'title author coverImage originalPrice sellingPrice buybackPercentage tradeInEnabled status',
@@ -46,6 +124,7 @@ const formatTradeOrderItem = async (item = {}) => {
         bundleId: bundleId,
         bookSource,
         creditType: item.itemType === 'sell' ? (bookSource === 'student-book' ? 'exchange' : 'trade-in') : 'buy',
+        bundleDetails: bundleDetails,
         book: book
             ? {
                   _id: book._id,
@@ -60,7 +139,18 @@ const formatTradeOrderItem = async (item = {}) => {
                   tradeInEnabled: Boolean(book.tradeInEnabled || false),
                   adminStatus: book.adminStatus || null,
                   saleStatus: book.saleStatus || null,
-                          bundleBooks: Array.isArray(item.bundleBooks) ? item.bundleBooks : undefined,
+                          bundleBooks:
+                              bookSource === 'bundle'
+                                  ? Array.isArray(book.books)
+                                      ? book.books
+                                      : Array.isArray(item.bundleBooks)
+                                      ? item.bundleBooks
+                                      : undefined
+                                  : undefined,
+                  bundleImage: book.bundleImage || null,
+                  bundleType: book.bundleType || null,
+                  bundleOriginalPrice: book.bundleOriginalPrice || null,
+                  bundleSellingPrice: book.bundleSellingPrice || null,
                   coverImage:
                       bookSource === 'student-book'
                           ? getImagekitUrl(Array.isArray(book.images) ? book.images[0] : null)

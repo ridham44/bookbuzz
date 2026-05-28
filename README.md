@@ -5633,7 +5633,7 @@ paymentMethodId: <payment_method_id> (MongoDB ObjectId)
 **Authentication:** Required (JWT Token)
 **Role:** student, user
 
-**Description:** Fetch detailed information about a specific order.
+**Description:** Fetch detailed information about a specific order. Buy items can include bundle purchases with full bundle metadata and included book details.
 
 **URL Parameters:**
 ```
@@ -5647,7 +5647,98 @@ id: <order_id> (MongoDB ObjectId)
   "data": {
     "_id": "507f1f77bcf86cd799439051",
     "tradeOrderId": "TO-20260513-001",
-    "buyItems": [...],
+    "buyItems": [
+      {
+        "bookId": "507f1f77bcf86cd799439011",
+        "bundleId": null,
+        "title": "Advanced Mathematics",
+        "quantity": 1,
+        "unitPrice": 399,
+        "lineTotal": 399,
+        "itemType": "buy",
+        "bookSource": "book",
+        "book": {
+          "_id": "507f1f77bcf86cd799439011",
+          "title": "Advanced Mathematics",
+          "author": "John Smith",
+          "originalPrice": 599,
+          "sellingPrice": 399,
+          "tradeInEnabled": true,
+          "coverImage": "https://ik.imagekit.io/your_imagekit_id/books/advanced-math.jpg"
+        }
+      },
+      {
+        "bookId": "607f1f77bcf86cd799439055",
+        "bundleId": "607f1f77bcf86cd799439055",
+        "title": "Computer Science Semester Bundle",
+        "quantity": 1,
+        "unitPrice": 1499,
+        "lineTotal": 1499,
+        "itemType": "buy",
+        "bookSource": "bundle",
+        "bundleDetails": {
+          "_id": "607f1f77bcf86cd799439055",
+          "title": "Computer Science Semester Bundle",
+          "bundleType": "admin",
+          "bundleImage": "https://ik.imagekit.io/your_imagekit_id/bundles/cs-bundle.jpg",
+          "bundleOriginalPrice": 1899,
+          "bundleSellingPrice": 1499,
+          "totalBooks": 3,
+          "academicDistribution": [
+            {
+              "branchId": "507f1f77bcf86cd799439201",
+              "branchName": "Computer Science",
+              "departmentId": "507f1f77bcf86cd799439301",
+              "departmentName": "Engineering",
+              "collegeId": "507f1f77bcf86cd799439401",
+              "collegeName": "IIT Mumbai",
+              "universityId": "507f1f77bcf86cd799439501",
+              "universityName": "Mumbai University",
+              "semesters": [1, 2, 3]
+            }
+          ],
+          "books": [
+            {
+              "_id": "507f1f77bcf86cd799439011",
+              "title": "Data Structures",
+              "author": "Alice Johnson",
+              "sellingPrice": 599,
+              "stock": 50,
+              "academicDistribution": [
+                {
+                  "branchId": "507f1f77bcf86cd799439201",
+                  "branchName": "Computer Science",
+                  "departmentId": "507f1f77bcf86cd799439301",
+                  "departmentName": "Engineering",
+                  "collegeId": "507f1f77bcf86cd799439401",
+                  "collegeName": "IIT Mumbai",
+                  "universityId": "507f1f77bcf86cd799439501",
+                  "universityName": "Mumbai University",
+                  "semesters": [1, 2, 3]
+                }
+              ]
+            }
+          ]
+        },
+        "book": {
+          "_id": "607f1f77bcf86cd799439055",
+          "title": "Computer Science Semester Bundle",
+          "bundleType": "admin",
+          "bundleImage": "https://ik.imagekit.io/your_imagekit_id/bundles/cs-bundle.jpg",
+          "bundleOriginalPrice": 1899,
+          "bundleSellingPrice": 1499,
+          "bundleBooks": [
+            {
+              "_id": "507f1f77bcf86cd799439011",
+              "title": "Data Structures",
+              "author": "Alice Johnson",
+              "sellingPrice": 599,
+              "stock": 50
+            }
+          ]
+        }
+      }
+    ],
     "sellItems": [...],
     "buySubtotal": 1000,
     "sellCredit": 200,
