@@ -6,7 +6,7 @@ const universityController = require('../controllers/university.controller');
 const { validateCreateUniversity, validateUpdateUniversity } = require('../validation/university.validation');
 
 router.post('/', auth, authorize('admin', 'user'), validateCreateUniversity, universityController.createUniversity);
-router.get('/', auth, universityController.getUniversities);
+router.get('/',universityController.getUniversities);
 router.get('/:id', auth, authorize('admin', 'user'), universityController.getUniversityById);
 router.put('/:id', auth, authorize('admin', 'user'), validateUpdateUniversity, universityController.updateUniversity);
 router.delete('/:id', auth, authorize('admin'), universityController.deleteUniversity);
