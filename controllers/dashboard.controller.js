@@ -133,6 +133,11 @@ exports.getHomeDashboard = async (req, res) => {
             logo: cp.logo ? getImagekitUrl(cp.logo) : null
         }));
 
+        sections.push({
+            sectionType: 'CollegePartners',
+            data: processedCollegePartners
+        });
+
         // 8. Reviews Section (Temp Data)
         const tempReviews = [
             {
