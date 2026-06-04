@@ -14,5 +14,6 @@ router.use('/purchases', require('./purchase.routes'));
 router.use('/student-books', require('./studentBook.routes'));
 router.use('/admin-student-books', require('./adminStudentBook.routes'));
 router.use('/dashboard', require('./dashboard.routes'));
+router.use('/policies', require('./policy.routes'));
 
 module.exports = router;
