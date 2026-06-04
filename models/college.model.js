@@ -54,6 +54,12 @@ const collegeSchema = new mongoose.Schema(
             trim: true,
         },
 
+        logo: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+
         status: {
             type: String,
             enum: ['Active', 'Inactive'],

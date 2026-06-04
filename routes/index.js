@@ -13,5 +13,6 @@ router.use('/users', require('./userBook.routes'));
 router.use('/purchases', require('./purchase.routes'));
 router.use('/student-books', require('./studentBook.routes'));
 router.use('/admin-student-books', require('./adminStudentBook.routes'));
+router.use('/dashboard', require('./dashboard.routes'));
 
 module.exports = router;
