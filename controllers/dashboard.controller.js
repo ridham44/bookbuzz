@@ -142,9 +142,9 @@ exports.getHomeDashboard = async (req, res) => {
         const tempReviews = [
             {
                 _id: "r1",
-                name: "Aarav Sharma",
-                college: "Silver Oak University",
-                review: "Bookbuzz made it so easy for me to find all my second-semester engineering books in one place. The bundled packages are a lifesaver!",
+                name: "Meenal Patel",
+                college: "RC COLLEGE OF COMMERCE",
+                review: "This is to formally acknowledge the receipt of the invoice and to express my satisfaction with the overall purchasing experience. The process was smooth, professional, and well-managed.\n\nThe quality of the books is excellent and truly commendable. It is impressive to see such high standards being maintained at an accessible range.\n\nThank you for your dedication and sincere efforts in building such a meaningful initiative. Your work reflects commitment and reliability.\n\nWith appreciation,\nMeenal Patel",
                 rating: 5
             },
             {
@@ -157,7 +157,7 @@ exports.getHomeDashboard = async (req, res) => {
             {
                 _id: "r3",
                 name: "Rahul Desai",
-                college: "Nirma University",
+                college: "Gujarat University",
                 review: "The user interface is really modern and fast. I love how I can filter exactly by my department and semester.",
                 rating: 4
             },
