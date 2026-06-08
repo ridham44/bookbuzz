@@ -411,6 +411,9 @@ exports.verifyLoginOtp = async (req, res) => {
             deviceId,
         });
 
+        const loginCount = await LogLogin.countDocuments({ userId: student._id, isLogin: true });
+        const isfirsttime = loginCount === 0;
+
         await LogLogin.create({
             userId: student._id,
             isAdmin,
@@ -426,6 +429,7 @@ exports.verifyLoginOtp = async (req, res) => {
             success: true,
             message: 'Login successful',
             token,
+            isfirsttime,
             data: student,
         });
     } catch (error) {
