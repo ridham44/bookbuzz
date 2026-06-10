@@ -136,6 +136,7 @@ exports.createStudentBook = async (req, res) => {
 
     const studentBook = await StudentBook.create({
       userId,
+      masterBookId: req.body.masterBookId,
       title: req.body.title,
       author: req.body.author,
       universityId: req.body.universityId || null,
@@ -325,6 +326,7 @@ exports.createStudentBookBundle = async (req, res) => {
 
       const studentBook = await StudentBook.create({
         userId,
+        masterBookId: bookPayload.masterBookId,
         title: bookPayload.title,
         author: bookPayload.author,
         universityId: bookPayload.universityId,

@@ -27,6 +27,12 @@ const studentBookSchema = new mongoose.Schema(
             required: true,
         },
 
+        masterBookId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Book',
+            required: true,
+        },
+
         title: {
             type: String,
             required: true,

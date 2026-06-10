@@ -66,7 +66,7 @@ const bookSchema = new mongoose.Schema(
 
         academicDistribution: [
             {
-                branchId: mongoose.Schema.Types.ObjectId,
+                branchId: String,
                 branchName: String,
 
                 semesters: [Number],

@@ -195,6 +195,20 @@ exports.validateCreateStudentBook = async (req, res, next) => {
             academicDistribution,
         } = req.body;
 
+        if (!req.body.masterBookId) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'masterBookId is required',
+            });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(req.body.masterBookId)) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'Invalid masterBookId format',
+            });
+        }
+
         if (!title || !title.trim()) {
             return res.status(status.BadRequest).json({
                 success: false,
@@ -572,6 +586,20 @@ exports.validateCreateStudentBookBundle = async (req, res, next) => {
         for (let i = 0; i < books.length; i++) {
             const book = books[i] || {};
 
+            if (!book.masterBookId) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `masterBookId is required for books[${i}]`,
+                });
+            }
+
+            if (!mongoose.Types.ObjectId.isValid(book.masterBookId)) {
+                return res.status(status.BadRequest).json({
+                    success: false,
+                    message: `Invalid masterBookId format for books[${i}]`,
+                });
+            }
+
             if (!book.title || !String(book.title).trim()) {
                 return res.status(status.BadRequest).json({
                     success: false,
@@ -680,6 +708,7 @@ exports.validateCreateStudentBookBundle = async (req, res, next) => {
             }
 
             normalizedBooks.push({
+                masterBookId: book.masterBookId,
                 title: String(book.title).trim(),
                 author: String(book.author).trim(),
                 universityId: book.universityId || null,
