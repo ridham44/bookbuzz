@@ -8,16 +8,27 @@ const branchSchema = new mongoose.Schema(
             trim: true,
         },
 
-        departmentId: {
+        departmentId: [{
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Department',
             required: true,
-        },
+        }],
 
-        departmentName: {
+        departmentName: [{
             type: String,
             trim: true,
-        },
+        }],
+
+        collegeId: [{
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'College',
+            required: true,
+        }],
+
+        collegeName: [{
+            type: String,
+            trim: true,
+        }],
 
         // stream: {
         //     type: String,

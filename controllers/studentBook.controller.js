@@ -207,10 +207,10 @@ exports.createStudentBook = async (req, res) => {
             _id: populatedBook.branchId._id,
             name: populatedBook.branchId.name,
             department: populatedBook.branchId.departmentId
-              ? {
-                  _id: populatedBook.branchId.departmentId._id,
-                  name: populatedBook.branchId.departmentId.name,
-                }
+                ? {
+                    _id: Array.isArray(populatedBook.branchId.departmentId) ? populatedBook.branchId.departmentId[0]._id : populatedBook.branchId.departmentId._id,
+                    name: Array.isArray(populatedBook.branchId.departmentId) ? populatedBook.branchId.departmentId[0].name : populatedBook.branchId.departmentId.name,
+                  }
               : null,
           }
         : null,
@@ -394,8 +394,8 @@ exports.createStudentBookBundle = async (req, res) => {
               name: populatedBook.branchId.name,
               department: populatedBook.branchId.departmentId
                 ? {
-                    _id: populatedBook.branchId.departmentId._id,
-                    name: populatedBook.branchId.departmentId.name,
+                    _id: Array.isArray(populatedBook.branchId.departmentId) ? populatedBook.branchId.departmentId[0]._id : populatedBook.branchId.departmentId._id,
+                    name: Array.isArray(populatedBook.branchId.departmentId) ? populatedBook.branchId.departmentId[0].name : populatedBook.branchId.departmentId.name,
                   }
                 : null,
             }
@@ -644,8 +644,8 @@ exports.getMyStudentBooks = async (req, res) => {
               name: book.branchId.name,
               department: book.branchId.departmentId
                 ? {
-                    _id: book.branchId.departmentId._id,
-                    name: book.branchId.departmentId.name,
+                    _id: Array.isArray(book.branchId.departmentId) ? book.branchId.departmentId[0]._id : book.branchId.departmentId._id,
+                    name: Array.isArray(book.branchId.departmentId) ? book.branchId.departmentId[0].name : book.branchId.departmentId.name,
                   }
                 : null,
             }
@@ -769,19 +769,22 @@ exports.getMyStudentBookById = async (req, res) => {
     // 🔥 Format academic hierarchy
     const formattedAcademic = (book.academicDistribution || []).map((item) => {
       const branch = item.branchId;
+      const dept = Array.isArray(branch?.departmentId) ? branch?.departmentId[0] : branch?.departmentId;
+      const coll = Array.isArray(dept?.collegeId) ? dept?.collegeId[0] : dept?.collegeId;
+      const uni = Array.isArray(coll?.universityId) ? coll?.universityId[0] : coll?.universityId;
 
       return {
         branchId: branch?._id,
         branchName: branch?.name || item.branchName,
 
-        departmentId: branch?.departmentId?._id,
-        departmentName: branch?.departmentId?.name,
+        departmentId: dept?._id,
+        departmentName: dept?.name,
 
-        collegeId: branch?.departmentId?.collegeId?._id,
-        collegeName: branch?.departmentId?.collegeId?.name,
+        collegeId: coll?._id,
+        collegeName: coll?.name,
 
-        universityId: branch?.departmentId?.collegeId?.universityId?._id,
-        universityName: branch?.departmentId?.collegeId?.universityId?.name,
+        universityId: uni?._id,
+        universityName: uni?.name,
 
         semesters: item.semesters,
       };
@@ -805,8 +808,8 @@ exports.getMyStudentBookById = async (req, res) => {
               name: book.branchId.name,
               department: book.branchId.departmentId
                 ? {
-                    _id: book.branchId.departmentId._id,
-                    name: book.branchId.departmentId.name,
+                    _id: Array.isArray(book.branchId.departmentId) ? book.branchId.departmentId[0]._id : book.branchId.departmentId._id,
+                    name: Array.isArray(book.branchId.departmentId) ? book.branchId.departmentId[0].name : book.branchId.departmentId.name,
                   }
                 : null,
             }
@@ -1181,10 +1184,10 @@ exports.updateMyStudentBook = async (req, res) => {
             _id: updatedBook.branchId._id,
             name: updatedBook.branchId.name,
             department: updatedBook.branchId.departmentId
-              ? {
-                  _id: updatedBook.branchId.departmentId._id,
-                  name: updatedBook.branchId.departmentId.name,
-                }
+                ? {
+                    _id: Array.isArray(updatedBook.branchId.departmentId) ? updatedBook.branchId.departmentId[0]._id : updatedBook.branchId.departmentId._id,
+                    name: Array.isArray(updatedBook.branchId.departmentId) ? updatedBook.branchId.departmentId[0].name : updatedBook.branchId.departmentId.name,
+                  }
               : null,
           }
         : null,
@@ -1277,10 +1280,10 @@ exports.changeMyStudentBookStatus = async (req, res) => {
             _id: populatedBook.branchId._id,
             name: populatedBook.branchId.name,
             department: populatedBook.branchId.departmentId
-              ? {
-                  _id: populatedBook.branchId.departmentId._id,
-                  name: populatedBook.branchId.departmentId.name,
-                }
+                ? {
+                    _id: Array.isArray(populatedBook.branchId.departmentId) ? populatedBook.branchId.departmentId[0]._id : populatedBook.branchId.departmentId._id,
+                    name: Array.isArray(populatedBook.branchId.departmentId) ? populatedBook.branchId.departmentId[0].name : populatedBook.branchId.departmentId.name,
+                  }
               : null,
           }
         : null,

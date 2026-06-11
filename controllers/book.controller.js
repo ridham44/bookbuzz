@@ -55,9 +55,9 @@ const formatBundleWithAcademic = async (bundle) => {
 
     const branchIds = [...new Set(academic.map((d) => String(d.branchId)).filter(Boolean))];
     const branches = await Branch.find({ _id: { $in: branchIds }, deletedAt: null });
-    const departmentIds = [...new Set(branches.map((b) => String(b.departmentId)).filter(Boolean))];
+    const departmentIds = [...new Set(branches.flatMap((b) => b.departmentId).map(String).filter(Boolean))];
     const departments = await Department.find({ _id: { $in: departmentIds }, deletedAt: null });
-    const collegeIds = [...new Set(departments.map((d) => String(d.collegeId)).filter(Boolean))];
+    const collegeIds = [...new Set(departments.flatMap((d) => d.collegeId).map(String).filter(Boolean))];
     const colleges = await College.find({ _id: { $in: collegeIds }, deletedAt: null });
     const universityIds = [...new Set(colleges.map((c) => String(c.universityId)).filter(Boolean))];
     const universities = await University.find({ _id: { $in: universityIds }, deletedAt: null });
@@ -69,15 +69,17 @@ const formatBundleWithAcademic = async (bundle) => {
 
     base.academicDistribution = academic.map((dist) => {
         const branch = branchMap.get(String(dist.branchId)) || {};
-        const department = deptMap.get(String(branch.departmentId)) || {};
-        const college = collegeMap.get(String(department.collegeId)) || {};
+        const dId = Array.isArray(branch.departmentId) ? branch.departmentId[0] : branch.departmentId;
+        const department = deptMap.get(String(dId)) || {};
+        const cId = Array.isArray(department.collegeId) ? department.collegeId[0] : department.collegeId;
+        const college = collegeMap.get(String(cId)) || {};
         const university = uniMap.get(String(college.universityId)) || {};
 
         return {
             branchId: dist.branchId,
             branchName: branch.name || null,
             departmentId: department._id || null,
-            departmentName: department.name || null,
+            departmentName: Array.isArray(department.name) ? department.name[0] : (department.name || null),
             collegeId: college._id || null,
             collegeName: college.name || null,
             universityId: university._id || null,
@@ -112,9 +114,19 @@ exports.createBook = async (req, res) => {
         }
 
         const processedDistribution = [];
+        const branchSet = new Set();
 
         if (academicDistribution && Array.isArray(academicDistribution)) {
             for (const item of academicDistribution) {
+                const key = (item.collegeId || 'any') + '_' + item.branchId;
+                if (branchSet.has(key)) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'Duplicate branchId in academicDistribution for same college',
+                    });
+                }
+                branchSet.add(key);
+
                 const branch = await Branch.findById(item.branchId);
 
                 if (!branch) {
@@ -135,7 +147,16 @@ exports.createBook = async (req, res) => {
                     }
                 }
 
+                let collegeName = undefined;
+                if (item.collegeId) {
+                    const College = require('../models/college.model');
+                    const college = await College.findById(item.collegeId);
+                    if (college) collegeName = college.name;
+                }
+
                 processedDistribution.push({
+                    collegeId: item.collegeId,
+                    collegeName: collegeName,
                     branchId: branch._id,
                     branchName: branch.name,
                     semesters: item.semesters || [],
@@ -497,7 +518,7 @@ exports.getBooks = async (req, res) => {
                                                                             $filter: {
                                                                                 input: '$departmentDetails',
                                                                                 as: 'd',
-                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                                cond: { $in: ['$$d._id', { $cond: { if: { $isArray: '$$branch.departmentId' }, then: '$$branch.departmentId', else: ['$$branch.departmentId'] } }] },
                                                                             },
                                                                         },
                                                                         0,
@@ -534,7 +555,7 @@ exports.getBooks = async (req, res) => {
                                                                             $filter: {
                                                                                 input: '$departmentDetails',
                                                                                 as: 'd',
-                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                                cond: { $in: ['$$d._id', { $cond: { if: { $isArray: '$$branch.departmentId' }, then: '$$branch.departmentId', else: ['$$branch.departmentId'] } }] },
                                                                             },
                                                                         },
                                                                         0,
@@ -571,7 +592,7 @@ exports.getBooks = async (req, res) => {
                                                                             $filter: {
                                                                                 input: '$departmentDetails',
                                                                                 as: 'd',
-                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                                cond: { $in: ['$$d._id', { $cond: { if: { $isArray: '$$branch.departmentId' }, then: '$$branch.departmentId', else: ['$$branch.departmentId'] } }] },
                                                                             },
                                                                         },
                                                                         0,
@@ -587,9 +608,7 @@ exports.getBooks = async (req, res) => {
                                                                                     $filter: {
                                                                                         input: '$collegeDetails',
                                                                                         as: 'c',
-                                                                                        cond: {
-                                                                                            $eq: ['$$c._id', '$$department.collegeId'],
-                                                                                        },
+                                                                                        cond: { $in: ['$$c._id', { $cond: { if: { $isArray: '$$department.collegeId' }, then: '$$department.collegeId', else: ['$$department.collegeId'] } }] },
                                                                                     },
                                                                                 },
                                                                                 0,
@@ -628,7 +647,7 @@ exports.getBooks = async (req, res) => {
                                                                             $filter: {
                                                                                 input: '$departmentDetails',
                                                                                 as: 'd',
-                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                                cond: { $in: ['$$d._id', { $cond: { if: { $isArray: '$$branch.departmentId' }, then: '$$branch.departmentId', else: ['$$branch.departmentId'] } }] },
                                                                             },
                                                                         },
                                                                         0,
@@ -644,9 +663,7 @@ exports.getBooks = async (req, res) => {
                                                                                     $filter: {
                                                                                         input: '$collegeDetails',
                                                                                         as: 'c',
-                                                                                        cond: {
-                                                                                            $eq: ['$$c._id', '$$department.collegeId'],
-                                                                                        },
+                                                                                        cond: { $in: ['$$c._id', { $cond: { if: { $isArray: '$$department.collegeId' }, then: '$$department.collegeId', else: ['$$department.collegeId'] } }] },
                                                                                     },
                                                                                 },
                                                                                 0,
@@ -685,7 +702,7 @@ exports.getBooks = async (req, res) => {
                                                                             $filter: {
                                                                                 input: '$departmentDetails',
                                                                                 as: 'd',
-                                                                                cond: { $eq: ['$$d._id', '$$branch.departmentId'] },
+                                                                                cond: { $in: ['$$d._id', { $cond: { if: { $isArray: '$$branch.departmentId' }, then: '$$branch.departmentId', else: ['$$branch.departmentId'] } }] },
                                                                             },
                                                                         },
                                                                         0,
@@ -701,9 +718,7 @@ exports.getBooks = async (req, res) => {
                                                                                     $filter: {
                                                                                         input: '$collegeDetails',
                                                                                         as: 'c',
-                                                                                        cond: {
-                                                                                            $eq: ['$$c._id', '$$department.collegeId'],
-                                                                                        },
+                                                                                        cond: { $in: ['$$c._id', { $cond: { if: { $isArray: '$$department.collegeId' }, then: '$$department.collegeId', else: ['$$department.collegeId'] } }] },
                                                                                     },
                                                                                 },
                                                                                 0,
@@ -1046,14 +1061,15 @@ exports.updateBook = async (req, res) => {
             const branchSet = new Set();
 
             for (const item of updateData.academicDistribution) {
-                if (branchSet.has(item.branchId.toString())) {
+                const key = (item.collegeId || 'any') + '_' + item.branchId;
+                if (branchSet.has(key)) {
                     return res.status(status.BadRequest).json({
                         success: false,
-                        message: 'Duplicate branchId in academicDistribution',
+                        message: 'Duplicate branchId in academicDistribution for same college',
                     });
                 }
 
-                branchSet.add(item.branchId.toString());
+                branchSet.add(key);
 
                 const branch = await Branch.findById(item.branchId);
 
@@ -1075,7 +1091,16 @@ exports.updateBook = async (req, res) => {
                     }
                 }
 
+                let collegeName = undefined;
+                if (item.collegeId) {
+                    const College = require('../models/college.model');
+                    const college = await College.findById(item.collegeId);
+                    if (college) collegeName = college.name;
+                }
+
                 processedDistribution.push({
+                    collegeId: item.collegeId,
+                    collegeName: collegeName,
                     branchId: branch._id,
                     branchName: branch.name,
                     semesters: item.semesters || [],
@@ -1226,6 +1251,7 @@ exports.getHierarchyAdvanced = async (req, res) => {
                 for (let dep of departments) {
                     const branches = await Branch.find({
                         departmentId: dep._id,
+                        collegeId: col._id,
                         deletedAt: null,
                     });
 

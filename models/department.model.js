@@ -8,15 +8,15 @@ const departmentSchema = new mongoose.Schema(
             trim: true,
         },
 
-        collegeId: {
+        collegeId: [{
             type: mongoose.Schema.Types.ObjectId,
             ref: 'College',
             required: true,
-        },
+        }],
 
-        collegeName: {
+        collegeName: [{
             type: String,
-        },
+        }],
 
         // category: {
         //     type: String,

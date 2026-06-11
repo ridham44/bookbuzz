@@ -6,37 +6,43 @@ const status = require('../utils/statusCodes');
 
 exports.createDepartment = async (req, res) => {
     try {
-        const { name, collegeId, status: departmentStatus } = req.body;
+        const { name, collegeId, collegeIds, status: departmentStatus } = req.body;
+        const targetCollegeIds = collegeIds && Array.isArray(collegeIds) && collegeIds.length > 0 ? collegeIds : (collegeId ? [collegeId] : []);
 
-        const college = await College.findOne({
-            _id: collegeId,
-            deletedAt: null,
-        });
-
-        if (!college) {
-            return res.status(status.NotFound).json({
+        if (targetCollegeIds.length === 0) {
+            return res.status(status.BadRequest).json({
                 success: false,
-                message: 'College not found',
+                message: 'College id(s) is required',
             });
         }
 
+        const colleges = await College.find({ _id: { $in: targetCollegeIds }, deletedAt: null });
+        if (colleges.length !== targetCollegeIds.length) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'One or more colleges not found',
+            });
+        }
+
+        const nameRegex = new RegExp(`^${name.trim()}$`, 'i');
+
         let department = await Department.findOne({
-            name,
-            collegeId,
+            name: nameRegex,
+            collegeId: { $in: targetCollegeIds },
             deletedAt: null,
         });
 
         if (department) {
             return res.status(status.Conflict).json({
                 success: false,
-                message: 'Department already exists in this college',
+                message: 'Department already exists in one of the selected colleges',
             });
         }
 
         department = await Department.create({
-            name,
-            collegeId,
-            collegeName: college.name,
+            name: name.trim(),
+            collegeId: colleges.map(c => c._id),
+            collegeName: colleges.map(c => c.name),
             status: departmentStatus,
         });
 
@@ -96,17 +102,12 @@ exports.getDepartments = async (req, res) => {
                     as: 'college',
                 },
             },
-            {
-                $unwind: {
-                    path: '$college',
-                    preserveNullAndEmptyArrays: true,
-                },
-            },
+
             {
                 $project: {
                     name: 1,
-                    collegeId: 1,
-                    collegeName: 1,
+                    collegeId: '$college._id',
+                    collegeName: '$college.name',
                     status: 1,
                     createdAt: 1,
                     updatedAt: 1,
@@ -292,45 +293,35 @@ exports.updateDepartment = async (req, res) => {
 
         const updateData = { ...req.body };
 
-        let finalCollegeId = oldDepartment.collegeId;
-        let finalCollegeName = oldDepartment.collegeName;
+        const targetCollegeIds = updateData.collegeIds && Array.isArray(updateData.collegeIds) && updateData.collegeIds.length > 0 
+            ? updateData.collegeIds 
+            : (updateData.collegeId ? [updateData.collegeId] : oldDepartment.collegeId);
 
-        if (updateData.collegeId) {
-            const college = await College.findOne({
-                _id: updateData.collegeId,
-                deletedAt: null,
+        const colleges = await College.find({ _id: { $in: targetCollegeIds }, deletedAt: null });
+        if (colleges.length !== targetCollegeIds.length) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'One or more colleges not found',
             });
-
-            if (!college) {
-                return res.status(status.NotFound).json({
-                    success: false,
-                    message: 'College not found',
-                });
-            }
-
-            finalCollegeId = updateData.collegeId;
-            finalCollegeName = college.name;
-            updateData.collegeName = college.name;
         }
 
-        const finalName = updateData.name || oldDepartment.name;
+        updateData.collegeId = colleges.map(c => c._id);
+        updateData.collegeName = colleges.map(c => c.name);
+
+        const finalName = updateData.name ? updateData.name.trim() : oldDepartment.name;
 
         const existingDepartment = await Department.findOne({
             _id: { $ne: req.params.id },
-            name: finalName,
-            collegeId: finalCollegeId,
+            name: new RegExp(`^${finalName}$`, 'i'),
+            collegeId: { $in: targetCollegeIds },
             deletedAt: null,
         });
 
         if (existingDepartment) {
             return res.status(status.Conflict).json({
                 success: false,
-                message: 'Department already exists in this college',
+                message: 'Department already exists in one of the selected colleges',
             });
-        }
-
-        if (!updateData.collegeName) {
-            updateData.collegeName = finalCollegeName;
         }
 
         const department = await Department.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { returnDocument: 'after' });

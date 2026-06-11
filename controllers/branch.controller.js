@@ -5,37 +5,66 @@ const status = require('../utils/statusCodes');
 
 exports.createBranch = async (req, res) => {
     try {
-        const { name, departmentId, stream, duration, status: branchStatus } = req.body;
+        const { name, departmentId, departmentIds, collegeIds, stream, duration, status: branchStatus } = req.body;
+        const targetDepartmentIds = departmentIds && Array.isArray(departmentIds) && departmentIds.length > 0 ? departmentIds : (departmentId ? [departmentId] : []);
 
-        const department = await Department.findOne({
-            _id: departmentId,
-            deletedAt: null,
-        });
-
-        if (!department) {
-            return res.status(status.NotFound).json({
+        if (targetDepartmentIds.length === 0) {
+            return res.status(status.BadRequest).json({
                 success: false,
-                message: 'Department not found',
+                message: 'Department id(s) is required',
             });
         }
 
+        const departments = await Department.find({ _id: { $in: targetDepartmentIds }, deletedAt: null }).populate('collegeId');
+        if (departments.length !== targetDepartmentIds.length) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'One or more departments not found',
+            });
+        }
+
+        if (!collegeIds || !Array.isArray(collegeIds) || collegeIds.length === 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'College id(s) is required',
+            });
+        }
+
+        let targetCollegeIds = [];
+        let targetCollegeNames = [];
+
+        const College = require('../models/college.model');
+        const colleges = await College.find({ _id: { $in: collegeIds }, deletedAt: null });
+        if (colleges.length === 0) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'One or more colleges not found',
+            });
+        }
+        targetCollegeIds = colleges.map(c => c._id);
+        targetCollegeNames = colleges.map(c => c.name);
+
+        const nameRegex = new RegExp(`^${name.trim()}$`, 'i');
+
         let branch = await Branch.findOne({
-            name,
-            departmentId,
+            name: nameRegex,
+            departmentId: { $in: targetDepartmentIds },
             deletedAt: null,
         });
 
         if (branch) {
             return res.status(status.Conflict).json({
                 success: false,
-                message: 'Branch already exists in this department',
+                message: 'Branch already exists in one of the selected departments',
             });
         }
 
         branch = await Branch.create({
-            name,
-            departmentId,
-            departmentName: department.name,
+            name: name.trim(),
+            departmentId: departments.map(d => d._id),
+            departmentName: departments.map(d => Array.isArray(d.name) ? d.name[0] : d.name),
+            collegeId: targetCollegeIds,
+            collegeName: targetCollegeNames,
             stream,
             duration,
             status: branchStatus,
@@ -125,16 +154,21 @@ exports.getBranches = async (req, res) => {
                 },
             },
             {
-                $unwind: {
-                    path: '$department',
-                    preserveNullAndEmptyArrays: true,
+                $lookup: {
+                    from: 'colleges',
+                    localField: 'collegeId',
+                    foreignField: '_id',
+                    as: 'college',
                 },
             },
+
             {
                 $project: {
                     name: 1,
-                    departmentId: 1,
-                    departmentName: 1,
+                    departmentId: '$department._id',
+                    departmentName: '$department.name',
+                    collegeId: '$college._id',
+                    collegeName: '$college.name',
                     duration: 1,
                     status: 1,
                     createdAt: 1,
@@ -312,45 +346,58 @@ exports.updateBranch = async (req, res) => {
 
         const updateData = { ...req.body };
 
-        let finalDepartmentId = oldBranch.departmentId;
-        let finalDepartmentName = oldBranch.departmentName;
+        const targetDepartmentIds = updateData.departmentIds && Array.isArray(updateData.departmentIds) && updateData.departmentIds.length > 0 
+            ? updateData.departmentIds 
+            : (updateData.departmentId ? [updateData.departmentId] : oldBranch.departmentId);
 
-        if (updateData.departmentId) {
-            const department = await Department.findOne({
-                _id: updateData.departmentId,
-                deletedAt: null,
+        const departments = await Department.find({ _id: { $in: targetDepartmentIds }, deletedAt: null }).populate('collegeId');
+        if (departments.length !== targetDepartmentIds.length) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'One or more departments not found',
             });
-
-            if (!department) {
-                return res.status(status.NotFound).json({
-                    success: false,
-                    message: 'Department not found',
-                });
-            }
-
-            finalDepartmentId = updateData.departmentId;
-            finalDepartmentName = department.name;
-            updateData.departmentName = department.name;
         }
 
-        const finalName = updateData.name || oldBranch.name;
+        if (!updateData.collegeIds || !Array.isArray(updateData.collegeIds) || updateData.collegeIds.length === 0) {
+            return res.status(status.BadRequest).json({
+                success: false,
+                message: 'College id(s) is required',
+            });
+        }
+
+        let targetCollegeIds = [];
+        let targetCollegeNames = [];
+
+        const College = require('../models/college.model');
+        const colleges = await College.find({ _id: { $in: updateData.collegeIds }, deletedAt: null });
+        if (colleges.length === 0) {
+            return res.status(status.NotFound).json({
+                success: false,
+                message: 'One or more colleges not found',
+            });
+        }
+        targetCollegeIds = colleges.map(c => c._id);
+        targetCollegeNames = colleges.map(c => c.name);
+
+        updateData.departmentId = departments.map(d => d._id);
+        updateData.departmentName = departments.map(d => Array.isArray(d.name) ? d.name[0] : d.name);
+        updateData.collegeId = targetCollegeIds;
+        updateData.collegeName = targetCollegeNames;
+
+        const finalName = updateData.name ? updateData.name.trim() : oldBranch.name;
 
         const existingBranch = await Branch.findOne({
             _id: { $ne: req.params.id },
-            name: finalName,
-            departmentId: finalDepartmentId,
+            name: new RegExp(`^${finalName}$`, 'i'),
+            departmentId: { $in: targetDepartmentIds },
             deletedAt: null,
         });
 
         if (existingBranch) {
             return res.status(status.Conflict).json({
                 success: false,
-                message: 'Branch already exists in this department',
+                message: 'Branch already exists in one of the selected departments',
             });
-        }
-
-        if (!updateData.departmentName) {
-            updateData.departmentName = finalDepartmentName;
         }
 
         const branch = await Branch.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, updateData, { returnDocument: 'after' });

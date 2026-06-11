@@ -5,7 +5,7 @@ const nameRegex = /^[A-Za-z\s]+$/;
 
 exports.validateCreateBranch = (req, res, next) => {
     try {
-        const { name, departmentId, departmentName, stream, duration, status: branchStatus } = req.body;
+        const { name, departmentId, departmentIds, departmentName, stream, duration, status: branchStatus } = req.body;
 
         if (!name) {
             return res.status(status.BadRequest).json({
@@ -21,18 +21,41 @@ exports.validateCreateBranch = (req, res, next) => {
             });
         }
 
-        if (!departmentId) {
+        if (!departmentId && (!departmentIds || !Array.isArray(departmentIds) || departmentIds.length === 0)) {
             return res.status(status.BadRequest).json({
                 success: false,
                 message: 'Department id is required',
             });
         }
 
-        if (!mongoose.Types.ObjectId.isValid(departmentId)) {
+        if (departmentId && !mongoose.Types.ObjectId.isValid(departmentId)) {
             return res.status(status.BadRequest).json({
                 success: false,
                 message: 'Invalid department id',
             });
+        }
+
+        if (departmentIds && Array.isArray(departmentIds)) {
+            for (let id of departmentIds) {
+                if (!mongoose.Types.ObjectId.isValid(id)) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'Invalid department id in array',
+                    });
+                }
+            }
+        }
+
+        const { collegeIds } = req.body;
+        if (collegeIds && Array.isArray(collegeIds)) {
+            for (let id of collegeIds) {
+                if (!mongoose.Types.ObjectId.isValid(id)) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'Invalid college id in array',
+                    });
+                }
+            }
         }
 
         if (departmentName && !nameRegex.test(departmentName)) {
@@ -88,7 +111,7 @@ exports.validateCreateBranch = (req, res, next) => {
 
 exports.validateUpdateBranch = (req, res, next) => {
     try {
-        const { name, departmentId, departmentName, stream, duration, status: branchStatus } = req.body;
+        const { name, departmentId, departmentIds, departmentName, stream, duration, status: branchStatus } = req.body;
 
         if (name && !nameRegex.test(name)) {
             return res.status(status.BadRequest).json({
@@ -102,6 +125,29 @@ exports.validateUpdateBranch = (req, res, next) => {
                 success: false,
                 message: 'Invalid department id',
             });
+        }
+
+        if (departmentIds && Array.isArray(departmentIds)) {
+            for (let id of departmentIds) {
+                if (!mongoose.Types.ObjectId.isValid(id)) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'Invalid department id in array',
+                    });
+                }
+            }
+        }
+
+        const { collegeIds } = req.body;
+        if (collegeIds && Array.isArray(collegeIds)) {
+            for (let id of collegeIds) {
+                if (!mongoose.Types.ObjectId.isValid(id)) {
+                    return res.status(status.BadRequest).json({
+                        success: false,
+                        message: 'Invalid college id in array',
+                    });
+                }
+            }
         }
 
         if (departmentName && !nameRegex.test(departmentName)) {
