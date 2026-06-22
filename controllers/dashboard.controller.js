@@ -148,7 +148,7 @@ exports.getHomeDashboard = async (req, res) => {
 
         sections.push({
             sectionType: 'CollegePartners',
-            data: combinedPartners
+            data: staticPartners
         });
 
         // 8. Reviews Section (Temp Data)
