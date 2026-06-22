@@ -33,10 +33,10 @@ exports.getHomeDashboard = async (req, res) => {
         sections.push({
             sectionType: 'Stats',
             data: {
-                universities: universitiesCount,
-                colleges: collegesCount,
-                students: studentsCount,
-                booksExchanged: 15000
+                universities: 3,
+                colleges: 15,
+                students: 500,
+                booksExchanged: 4000
             }
         });
 
@@ -133,9 +133,22 @@ exports.getHomeDashboard = async (req, res) => {
             logo: cp.logo ? getImagekitUrl(cp.logo) : null
         }));
 
+        const staticPartners = [
+            { _id: 'static-gu', name: 'Gujarat University', logo: null },
+            { _id: 'static-gtu', name: 'GTU', logo: null },
+            { _id: 'static-lju', name: 'LJ University', logo: null }
+        ];
+
+        const combinedPartners = [...processedCollegePartners];
+        staticPartners.forEach(sp => {
+            if (!combinedPartners.some(cp => cp.name.toLowerCase() === sp.name.toLowerCase())) {
+                combinedPartners.push(sp);
+            }
+        });
+
         sections.push({
             sectionType: 'CollegePartners',
-            data: processedCollegePartners
+            data: combinedPartners
         });
 
         // 8. Reviews Section (Temp Data)
