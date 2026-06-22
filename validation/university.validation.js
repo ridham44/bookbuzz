@@ -1,6 +1,6 @@
 const status = require('../utils/statusCodes');
 
-const nameRegex = /^[A-Za-z\s]+$/;
+const nameRegex = /^[A-Za-z\s\-]+$/;
 
 exports.validateCreateUniversity = (req, res, next) => {
     try {
