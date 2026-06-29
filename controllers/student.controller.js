@@ -71,7 +71,6 @@ exports.sendRegisterOtp = async (req, res) => {
             message: 'OTP sent successfully',
             data: {
                 phone,
-                otp: result.otp, // remove in production
             },
         });
     } catch (error) {
@@ -104,7 +103,6 @@ exports.resendRegisterOtp = async (req, res) => {
             message: 'OTP resent successfully',
             data: {
                 phone,
-                otp: result.otp, // remove in production
             },
         });
     } catch (error) {
@@ -340,7 +338,6 @@ exports.sendLoginOtp = async (req, res) => {
             message: 'Login OTP sent successfully',
             data: {
                 phone,
-                otp: result.otp, // remove in production
             },
         });
     } catch (error) {
@@ -365,7 +362,6 @@ exports.resendLoginOtp = async (req, res) => {
             message: 'OTP resent successfully',
             data: {
                 phone,
-                otp: result.otp, // remove in production
             },
         });
     } catch (error) {

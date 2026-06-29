@@ -12,6 +12,18 @@ exports.generateOtp = () => {
     });
 };
 
+const sendSms = async (phone, otpCode) => {
+    try {
+        const message = `${otpCode} is your BookBuzz verification code. Valid for 10 minutes. Do not share this code with anyone.`;
+        const url = `http://sms.hspsms.com/sendSMS?username=bookbuzz&message=${encodeURIComponent(message)}&sendername=BOOKBZ&smstype=TRANS&numbers=${phone}&apikey=e219af33-35aa-4894-8845-63d98a8b1232`;
+        const response = await fetch(url);
+        const data = await response.text();
+        console.log('SMS API Response:', data);
+    } catch (error) {
+        console.error('Error sending SMS:', error);
+    }
+};
+
 exports.sendOtp = async (phone, type, registrationData = null) => {
     const now = new Date();
     const otpCode = exports.generateOtp();
@@ -46,9 +58,10 @@ exports.sendOtp = async (phone, type, registrationData = null) => {
         await otpRecord.save();
     }
 
+    await sendSms(phone, otpCode);
+
     return {
         success: true,
-        otp: otpCode,
     };
 };
 
@@ -101,9 +114,10 @@ exports.resendOtp = async (phone, type) => {
 
     await otpRecord.save();
 
+    await sendSms(phone, newOtp);
+
     return {
         success: true,
-        otp: newOtp,
     };
 };
 
