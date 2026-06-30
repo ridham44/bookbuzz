@@ -19,7 +19,7 @@ exports.getAdminNotifications = async (req, res) => {
     };
 
     if (typeof isRead !== "undefined") {
-      if (isRead === "true") {
+      if (isRead === "true") { 
         filter.$or = [{ isRead: true }, { readBy: req.user.id }];
       } else {
         filter.isRead = false;

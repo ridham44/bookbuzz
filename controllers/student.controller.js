@@ -43,7 +43,7 @@ exports.sendRegisterOtp = async (req, res) => {
             });
         }
 
-        let profileImage = null;
+        let imageData = null;
 
         if (req.file) {
             imageData = await uploadToImagekit(req.file, '/students');
@@ -536,7 +536,7 @@ exports.getStudents = async (req, res) => {
         });
 
         let query = Student.find(filter)
-            .select('fullName courseMajor currentSemester universityName collegeName city country  status createdAt profileImage')
+            .select('fullName email phone courseMajor currentSemester universityName collegeName city country status createdAt profileImage')
             .sort({ createdAt: -1 });
 
         let currentPage = null;
