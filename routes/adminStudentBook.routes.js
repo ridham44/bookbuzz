@@ -75,4 +75,11 @@ router.patch(
     controller.reviewStudentBookBundle,
 );
 
+router.delete(
+    '/bundles/:id',
+    auth,
+    authorize('admin'),
+    controller.deleteStudentBookBundleForAdmin,
+);
+
 module.exports = router;

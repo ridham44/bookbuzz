@@ -1216,3 +1216,26 @@ exports.reviewAdminStudentInventoryItem = async (req, res) => {
     });
   }
 };
+
+exports.deleteStudentBookBundleForAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(status.BadRequest).json({ success: false, message: "Valid id is required" });
+    }
+
+    const bundle = await StudentBookBundle.findOne({ _id: id, deletedAt: null });
+    
+    if (!bundle) {
+      return res.status(status.NotFound).json({ success: false, message: "Bundle not found" });
+    }
+
+    bundle.deletedAt = new Date();
+    await bundle.save();
+
+    return res.status(status.OK).json({ success: true, message: "Bundle deleted successfully" });
+  } catch (error) {
+    return res.status(status.InternalServerError).json({ success: false, message: error.message });
+  }
+};
